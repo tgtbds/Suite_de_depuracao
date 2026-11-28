@@ -56,6 +56,7 @@ class SuiteDepuracaoApplication:
         )
 
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
+        self._quitting = False
         self.root = ctk.CTk()
         self.root.title("Suite de Depuração")
         self.root.withdraw()  # Janela raiz oculta (aplicação residente na bandeja)
@@ -104,8 +105,13 @@ class SuiteDepuracaoApplication:
         except queue.Empty:
             pass
 
-        if self.root.winfo_exists():
-            self.root.after(80, self._poll_ui_queue)
+        if self._quitting:
+            return
+        try:
+            if self.root.winfo_exists():
+                self.root.after(80, self._poll_ui_queue)
+        except Exception:
+            pass
 
     def open_wifi_dialog(self, initial_tab: str = "connect") -> None:
         if self._wifi_dialog is not None and self._wifi_dialog.winfo_exists():
@@ -149,6 +155,7 @@ class SuiteDepuracaoApplication:
         self.dispatch_to_ui(self._quit_ui)
 
     def _quit_ui(self) -> None:
+        self._quitting = True
         try:
             self.command_runner.terminate_all()
         except Exception:
