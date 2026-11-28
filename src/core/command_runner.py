@@ -69,6 +69,14 @@ class CommandRunner:
         self._log_callback = log_callback
         self._lock = threading.RLock()
         self._active_groups: list[ManagedProcessGroup] = []
+        self._verbose_logs: bool = False
+
+    def set_verbose_logs(self, enabled: bool) -> None:
+        """Ativa ou desativa a captura detalhada de stdout/stderr dos processos filhos."""
+        self._verbose_logs = bool(enabled)
+
+    def is_verbose_logs(self) -> bool:
+        return self._verbose_logs
 
     def _emit_log(self, message: str) -> None:
         logger.info(message)
@@ -77,6 +85,57 @@ class CommandRunner:
                 self._log_callback(message)
             except Exception:
                 pass
+
+    @staticmethod
+    def _is_important_process_line(line: str) -> bool:
+        """Filtra linhas críticas/erros/avisos quando o modo de diagnóstico detalhado não está ativo."""
+        low = line.lower()
+        important_tokens = (
+            "error",
+            "erro",
+            "warn",
+            "aviso",
+            "fail",
+            "exception",
+            "mediacodec",
+            "codec",
+            "demuxer",
+            "camera",
+            "disconnected",
+            "unauthorized",
+            "offline",
+            "killed",
+            "cannot",
+            "could not",
+            "refused",
+        )
+        return any(tok in low for tok in important_tokens)
+
+    @staticmethod
+    def _detect_camera_or_codec_conflict(recent_lines: list[str], elapsed_sec: float, returncode: int | None) -> str | None:
+        """Identifica falhas típicas de MediaCodec / câmera / demuxer logo após iniciar o scrcpy."""
+        joined = "\n".join(recent_lines).lower()
+        has_codec_err = any(
+            token in joined
+            for token in (
+                "mediacodec",
+                "demuxer error",
+                "camera",
+                "configurefailed",
+                "illegalstateexception",
+                "codec",
+                "video encoder",
+            )
+        )
+        has_error_flag = any(t in joined for t in ("error", "exception", "failed", "abrupt"))
+        if (has_codec_err and has_error_flag) or (returncode not in (0, None) and elapsed_sec < 6.0 and has_codec_err):
+            return (
+                "[Diagnóstico] Possível conflito de câmera/encoder (MediaCodec / Demuxer) detectado no aparelho. "
+                "O servidor ADB NÃO foi reiniciado para preservar sua conexão Wi-Fi ativa. "
+                "Sugestão: feche apps que estejam usando a câmera no celular ou teste alternar entre "
+                "câmera Traseira/Frontal ou outro preset de resolução/codec."
+            )
+        return None
 
     def build_placeholders(self, device: AdbDevice) -> dict[str, str]:
         """Constrói o dicionário oficial de placeholders para um dispositivo."""
@@ -128,18 +187,41 @@ class CommandRunner:
             creationflags=CREATE_NO_WINDOW,
         )
 
-        # Thread daemon para drenar stdout/stderr e registrar no log da aplicação
+        # Thread daemon para drenar stdout/stderr e registrar no log da aplicação sem bloquear nem inundar a UI
         exe_tag = Path(args[0]).name if args else "proc"
+        spawn_time = time.time()
 
         def _drain_output(p: subprocess.Popen[str], tag: str) -> None:
+            recent_lines: list[str] = []
             try:
                 if p.stdout:
                     for line in p.stdout:
                         clean = line.strip()
-                        if clean:
+                        if not clean:
+                            continue
+                        recent_lines.append(clean)
+                        if len(recent_lines) > 40:
+                            recent_lines.pop(0)
+                        if self._verbose_logs or self._is_important_process_line(clean):
                             self._emit_log(f"[{tag}:{p.pid}] {clean}")
             except Exception:
                 pass
+            finally:
+                rc = p.poll()
+                if rc is None:
+                    try:
+                        rc = p.wait(timeout=1.0)
+                    except Exception:
+                        rc = p.poll()
+                elapsed = time.time() - spawn_time
+                if "scrcpy" in tag.lower():
+                    diag = self._detect_camera_or_codec_conflict(recent_lines, elapsed, rc)
+                    if diag:
+                        self._emit_log(diag)
+                if rc not in (0, None):
+                    self._emit_log(f"[Runner] Processo {tag} (PID {p.pid}) finalizado com código {rc} após {elapsed:.1f}s.")
+                elif self._verbose_logs:
+                    self._emit_log(f"[Runner] Processo {tag} (PID {p.pid}) encerrado normalmente.")
 
         threading.Thread(target=_drain_output, args=(proc, exe_tag), daemon=True).start()
         return proc
@@ -191,16 +273,29 @@ class CommandRunner:
 
         if cmd_type == "gnirehtet" or command_spec.get("kill_existing"):
             kill_target = str(command_spec.get("kill_existing", "gnirehtet.exe"))
-            self._emit_log(f"[Runner] Encerrando instância anterior de {kill_target}...")
-            self.kill_existing_process_by_name(kill_target)
-            with self._lock:
-                if group not in self._active_groups:
-                    self._active_groups.append(group)
+            raw_cmd = str(command_spec.get("command", ""))
+            interpolated = self.interpolate(raw_cmd, device)
+
+            def _run_gnirehtet_flow() -> None:
+                self._emit_log(f"[Runner] Encerrando instância anterior de {kill_target}...")
+                self.kill_existing_process_by_name(kill_target)
+                with self._lock:
+                    if group not in self._active_groups:
+                        self._active_groups.append(group)
+                proc = self._spawn_process(interpolated)
+                group.primary_process = proc
+
+            threading.Thread(target=_run_gnirehtet_flow, daemon=True).start()
+            return group
 
         raw_cmd = str(command_spec.get("command", ""))
         interpolated = self.interpolate(raw_cmd, device)
-        proc = self._spawn_process(interpolated)
-        group.primary_process = proc
+
+        def _run_single_flow() -> None:
+            proc = self._spawn_process(interpolated)
+            group.primary_process = proc
+
+        threading.Thread(target=_run_single_flow, daemon=True).start()
         return group
 
     def _run_composite_flow(

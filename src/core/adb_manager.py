@@ -280,8 +280,25 @@ class AdbManager:
         ep = endpoint.strip()
         if not ep:
             return False, "Informe o endereço IP:Porta para conectar."
+
+        # Verifica dispositivos atualmente conectados para evitar reconexão redundante ou porta fixa inválida
+        current_devices = self.list_devices(enrich=False)
+        for dev in current_devices:
+            if dev.is_authorized and dev.serial == ep:
+                return True, f"Sessão Wi-Fi já está ativa em {ep}."
+
         if ":" not in ep and not ep.endswith("._adb-tls-connect._tcp"):
-            ep = f"{ep}:5555"
+            # Se o usuário informou apenas o IP, verifica se já há sessão ativa ou endpoint salvo com porta atualizada
+            for dev in current_devices:
+                if dev.is_authorized and dev.serial.startswith(f"{ep}:"):
+                    return True, f"Sessão Wi-Fi já está ativa em {dev.serial}."
+            saved_match = ""
+            if self.config_manager is not None:
+                for saved_ep in self.config_manager.get_saved_wifi_endpoints():
+                    if saved_ep.startswith(f"{ep}:"):
+                        saved_match = saved_ep
+                        break
+            ep = saved_match if saved_match else f"{ep}:5555"
 
         res = self.run_adb(["connect", ep], timeout=12.0, log_command=True)
         combined = f"{res.stdout or ''}\n{res.stderr or ''}".strip()
@@ -393,12 +410,58 @@ class AdbManager:
         return ok, combined or ("Servidor ADB reiniciado com sucesso." if ok else "Erro ao reiniciar servidor ADB.")
 
     def reconnect_saved_wifi(self) -> list[tuple[str, bool, str]]:
-        """Tenta reconectar todos os endpoints Wi-Fi salvos em `config/devices.json`."""
+        """Tenta reconectar os endpoints Wi-Fi salvos em `config/devices.json`,
+        ignorando aparelhos que já possuem sessão Wi-Fi/mDNS ativa ou portas padrão inválidas obsoletas.
+        """
         if self.config_manager is None:
             return []
-        endpoints = self.config_manager.get_saved_wifi_endpoints()
+
+        active_devices = self.list_devices(enrich=True)
+        active_serials = {d.serial for d in active_devices if d.is_authorized}
+        active_hw_serials = {d.hardware_serial for d in active_devices if d.is_authorized and d.hardware_serial}
+        active_ips = {
+            d.serial.split(":", 1)[0]
+            for d in active_devices
+            if d.is_authorized and ":" in d.serial
+        }
+
+        saved_devices = self.config_manager.get_saved_devices()
         results: list[tuple[str, bool, str]] = []
-        for ep in endpoints:
+        tried_endpoints: set[str] = set()
+
+        # 1. Prioriza o endpoint específico salvo de cada aparelho cadastrado
+        for key, entry in saved_devices.items():
+            ep = str(entry.get("last_wifi_endpoint") or "").strip()
+            if not ep or ep in tried_endpoints:
+                continue
+            hw = str(entry.get("hardware_serial") or key).strip()
+            known = set(entry.get("known_serials") or [])
+            ip_only = ep.split(":", 1)[0] if ":" in ep else ep
+
+            if ep in active_serials or (hw and hw in active_hw_serials) or (known & active_serials) or (ip_only in active_ips):
+                tried_endpoints.add(ep)
+                results.append((ep, True, "Sessão Wi-Fi já ativa para este aparelho (ignorado)."))
+                continue
+
+            tried_endpoints.add(ep)
             ok, msg = self.connect_wifi(ep)
             results.append((ep, ok, msg))
+            if ok and ":" in ep:
+                active_ips.add(ep.split(":", 1)[0])
+
+        # 2. Caso não haja endpoints por dispositivo, verifica o último endpoint global (evitando placeholder padrão 192.168.1.100:5555 se já houver sessão ativa)
+        for ep in self.config_manager.get_saved_wifi_endpoints():
+            if not ep or ep in tried_endpoints:
+                continue
+            if ep == "192.168.1.100:5555" and (tried_endpoints or active_serials):
+                continue
+            ip_only = ep.split(":", 1)[0] if ":" in ep else ep
+            if ep in active_serials or ip_only in active_ips:
+                tried_endpoints.add(ep)
+                results.append((ep, True, "Sessão já ativa neste IP (ignorado)."))
+                continue
+            tried_endpoints.add(ep)
+            ok, msg = self.connect_wifi(ep)
+            results.append((ep, ok, msg))
+
         return results

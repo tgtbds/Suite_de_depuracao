@@ -69,6 +69,10 @@ class MainDashboardWindow:
         self._selected_device_key: str | None = None
         self._active_tab: str = "devices"
         self._last_render_signature: Any = None
+        self._pending_log_lines: list[str] = []
+        self._pending_log_lock = threading.Lock()
+        self._log_flush_scheduled: bool = False
+        self._logs_has_placeholder: bool = False
 
         self._configure_root_window()
         self._build_layout()
@@ -410,12 +414,13 @@ class MainDashboardWindow:
                 (
                     r["key"],
                     r["friendly_name"],
+                    r["model"],
                     r["last_wifi_endpoint"],
-                    tuple((d.serial, d.state, d.connection_type) for d in r["online_devices"]),
+                    tuple((d.serial, d.state, d.connection_type, d.display_name, d.last_wifi_endpoint) for d in r["online_devices"]),
                 )
                 for r in records
             ),
-            tuple((c.get("id"), c.get("name")) for c in commands),
+            tuple((c.get("id"), c.get("name"), c.get("command"), c.get("primary_command")) for c in commands),
         )
         if not force and sig == self._last_render_signature:
             return
@@ -1083,7 +1088,7 @@ class MainDashboardWindow:
             border_color=BORDER_SUBTLE,
         )
         toolbar.grid(row=0, column=0, sticky="ew", padx=20, pady=(18, 10))
-        for i in range(5):
+        for i in range(6):
             toolbar.grid_columnconfigure(i, weight=1)
 
         ctk.CTkButton(
@@ -1097,11 +1102,11 @@ class MainDashboardWindow:
             hover_color=BG_PILL_HOVER,
             font=ctk.CTkFont(size=12, weight="bold"),
             command=self._on_restart_adb_clicked,
-        ).grid(row=0, column=0, sticky="ew", padx=(14, 6), pady=14)
+        ).grid(row=0, column=0, sticky="ew", padx=(14, 5), pady=14)
 
         ctk.CTkButton(
             toolbar,
-            text="Abrir Pasta de Configuração (%APPDATA%)",
+            text="Abrir Pasta (%APPDATA%)",
             image=self._get_icon("folder", (18, 18)),
             compound="left",
             height=38,
@@ -1110,11 +1115,11 @@ class MainDashboardWindow:
             hover_color=BG_PILL_HOVER,
             font=ctk.CTkFont(size=12, weight="bold"),
             command=self._on_open_appdata_clicked,
-        ).grid(row=0, column=1, sticky="ew", padx=6, pady=14)
+        ).grid(row=0, column=1, sticky="ew", padx=5, pady=14)
 
         ctk.CTkButton(
             toolbar,
-            text="Recarregar Configurações (JSON)",
+            text="Recarregar JSON",
             image=self._get_icon("settings", (18, 18)),
             compound="left",
             height=38,
@@ -1123,7 +1128,21 @@ class MainDashboardWindow:
             hover_color=BG_PILL_HOVER,
             font=ctk.CTkFont(size=12, weight="bold"),
             command=self._on_reload_json_clicked,
-        ).grid(row=0, column=2, sticky="ew", padx=6, pady=14)
+        ).grid(row=0, column=2, sticky="ew", padx=5, pady=14)
+
+        self.btn_toggle_verbose_logs = ctk.CTkButton(
+            toolbar,
+            text=self._get_verbose_btn_text(),
+            image=self._get_icon("terminal", (18, 18)),
+            compound="left",
+            height=38,
+            corner_radius=12,
+            fg_color=ACCENT_BLUE if self.command_runner.is_verbose_logs() else BG_PILL,
+            hover_color=ACCENT_BLUE_HOVER if self.command_runner.is_verbose_logs() else BG_PILL_HOVER,
+            font=ctk.CTkFont(size=12, weight="bold"),
+            command=self._on_toggle_verbose_logs_clicked,
+        )
+        self.btn_toggle_verbose_logs.grid(row=0, column=3, sticky="ew", padx=5, pady=14)
 
         ctk.CTkButton(
             toolbar,
@@ -1136,7 +1155,7 @@ class MainDashboardWindow:
             hover_color=BG_PILL_HOVER,
             font=ctk.CTkFont(size=12, weight="bold"),
             command=self._on_clear_logs_clicked,
-        ).grid(row=0, column=3, sticky="ew", padx=6, pady=14)
+        ).grid(row=0, column=4, sticky="ew", padx=5, pady=14)
 
         ctk.CTkButton(
             toolbar,
@@ -1149,7 +1168,7 @@ class MainDashboardWindow:
             hover_color="#991B1B",
             font=ctk.CTkFont(size=12, weight="bold"),
             command=self.on_exit_requested_cb,
-        ).grid(row=0, column=4, sticky="ew", padx=(6, 14), pady=14)
+        ).grid(row=0, column=5, sticky="ew", padx=(5, 14), pady=14)
 
         # Console de Logs em Tempo Real
         console_card = ctk.CTkFrame(
@@ -1412,33 +1431,74 @@ class MainDashboardWindow:
         self.log_store.append("[Config] Configurações devices.json e commands.json recarregadas.")
         self._render_devices_view(force=True)
 
+    def _get_verbose_btn_text(self) -> str:
+        return "Diagnóstico: ATIVO" if self.command_runner.is_verbose_logs() else "Diagnóstico: Sob Demanda"
+
+    def _on_toggle_verbose_logs_clicked(self) -> None:
+        new_state = not self.command_runner.is_verbose_logs()
+        self.command_runner.set_verbose_logs(new_state)
+        self.log_store.set_verbose_mode(new_state)
+        self.btn_toggle_verbose_logs.configure(
+            text=self._get_verbose_btn_text(),
+            fg_color=ACCENT_BLUE if new_state else BG_PILL,
+            hover_color=ACCENT_BLUE_HOVER if new_state else BG_PILL_HOVER,
+        )
+        mode_desc = "ATIVADO (captura completa de scrcpy/gnirehtet)" if new_state else "DESATIVADO (apenas comandos, avisos e erros)"
+        self.log_store.append(f"[Logs] Modo de diagnóstico detalhado {mode_desc}.")
+
     def _on_clear_logs_clicked(self) -> None:
         self.log_store.clear()
         self._refresh_full_logs()
 
     def _refresh_full_logs(self) -> None:
+        with self._pending_log_lock:
+            self._pending_log_lines.clear()
         text = self.log_store.get_all_text()
         self.logs_textbox.configure(state="normal")
         self.logs_textbox.delete("0.0", "end")
         if text:
+            self._logs_has_placeholder = False
             self.logs_textbox.insert("0.0", text + "\n")
             self.logs_textbox.see("end")
         else:
+            self._logs_has_placeholder = True
             self.logs_textbox.insert("0.0", "Nenhum evento registrado até o momento.\n")
         self.logs_textbox.configure(state="disabled")
 
     def _on_new_log_threadsafe(self, line: str) -> None:
+        with self._pending_log_lock:
+            self._pending_log_lines.append(line)
+            if self._log_flush_scheduled:
+                return
+            self._log_flush_scheduled = True
         try:
-            self.root.after(0, self._append_log_line, line)
+            self.root.after(80, self._flush_pending_logs_ui)
         except Exception:
-            pass
+            with self._pending_log_lock:
+                self._log_flush_scheduled = False
 
-    def _append_log_line(self, line: str) -> None:
+    def _flush_pending_logs_ui(self) -> None:
+        with self._pending_log_lock:
+            batch = list(self._pending_log_lines)
+            self._pending_log_lines.clear()
+            self._log_flush_scheduled = False
+
+        if not batch:
+            return
+
         try:
             if not self.root.winfo_exists():
                 return
             self.logs_textbox.configure(state="normal")
-            self.logs_textbox.insert("end", line + "\n")
+            if self._logs_has_placeholder:
+                self.logs_textbox.delete("0.0", "end")
+                self._logs_has_placeholder = False
+
+            if len(batch) > 120:
+                omitted = len(batch) - 120
+                batch = [f"... ({omitted} linha(s) intermediárias agrupadas) ...", *batch[-120:]]
+
+            self.logs_textbox.insert("end", "\n".join(batch) + "\n")
             self.logs_textbox.see("end")
             self.logs_textbox.configure(state="disabled")
         except Exception:
