@@ -1,4 +1,4 @@
-# Suite de Depuração Android (v1.5.0)
+# Suite de Depuração Android (v2.0.0)
 
 Aplicação desktop moderna para Windows com **Painel Principal Unificado (Dashboard CustomTkinter)** integrado à **Bandeja do Sistema (System Tray)**, centralizando o gerenciamento de dispositivos Android via **ADB** (USB e Wi-Fi/mDNS), espelhamento de tela e câmera (Webcam Full HD para OBS Studio) via **scrcpy**, e compartilhamento de internet reversa USB via **gnirehtet**.
 
