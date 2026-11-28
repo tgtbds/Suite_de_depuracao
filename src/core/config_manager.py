@@ -183,6 +183,17 @@ class ConfigManager:
             self._devices_data["last_wifi_endpoint"] = ep
             self.save_devices()
 
+    def get_saved_devices(self) -> dict[str, dict[str, Any]]:
+        """Retorna um dicionário com todos os dispositivos salvos em `devices.json`."""
+        with self._lock:
+            devices_map = self._devices_data.get("devices", {})
+            result: dict[str, dict[str, Any]] = {}
+            if isinstance(devices_map, dict):
+                for key, entry in devices_map.items():
+                    if isinstance(entry, dict):
+                        result[str(key)] = dict(entry)
+            return result
+
     def get_saved_wifi_endpoints(self) -> list[str]:
         """Retorna a lista sem duplicatas de todos os endpoints Wi-Fi salvos."""
         with self._lock:

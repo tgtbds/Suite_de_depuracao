@@ -1,6 +1,10 @@
 # Instruções internas de desenvolvimento do agente
 AGENT_INSTRUCTIONS.md
 REFERENCIAS_TECNICAS.md
+UPGRADE_UI_INSTALLER.md
+
+# Instalador gerado
+installer_output/
 
 # Ambientes virtuais Python
 .venv/
