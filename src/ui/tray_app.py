@@ -18,6 +18,7 @@ from src.core.adb_manager import AdbDevice, AdbManager
 from src.core.command_runner import CommandRunner
 from src.core.config_manager import ConfigManager
 from src.core.paths import get_config_dir, get_icon_path
+from src.ui.icon_generator import ensure_all_icons
 
 logger = logging.getLogger("SuiteDepuracao.TrayApp")
 
@@ -64,7 +65,8 @@ def generate_default_icon(save_path: Path | None = None, size: int = 64) -> Imag
 
 
 def load_or_create_tray_icon() -> Image.Image:
-    """Carrega `assets/icon.png` ou gera automaticamente caso não exista."""
+    """Carrega `assets/icon.png` (gerando pacote completo de ícones se necessário)."""
+    ensure_all_icons()
     icon_path = get_icon_path()
     if icon_path.exists():
         try:
@@ -87,6 +89,8 @@ class TrayApp:
         open_device_dialog_cb: Callable[[AdbDevice], None],
         open_log_window_cb: Callable[[], None],
         on_exit_cb: Callable[[], None],
+        open_main_window_cb: Callable[[], None] | None = None,
+        on_devices_updated_cb: Callable[[list[AdbDevice], bool], None] | None = None,
         log_callback: Callable[[str], None] | None = None,
         poll_interval_seconds: float = 3.0,
     ) -> None:
@@ -98,6 +102,8 @@ class TrayApp:
         self.open_device_dialog_cb = open_device_dialog_cb
         self.open_log_window_cb = open_log_window_cb
         self.on_exit_cb = on_exit_cb
+        self.open_main_window_cb = open_main_window_cb
+        self.on_devices_updated_cb = on_devices_updated_cb
         self._log_callback = log_callback
         self.poll_interval_seconds = poll_interval_seconds
 
@@ -144,6 +150,12 @@ class TrayApp:
                 self._icon.update_menu()
             except Exception as exc:
                 logger.debug("Aviso ao atualizar menu da bandeja: %s", exc)
+
+        if self.on_devices_updated_cb is not None and changed:
+            try:
+                self.ui_dispatcher(lambda d=list(devices), f=force_menu_update: self.on_devices_updated_cb(d, f))  # type: ignore[misc]
+            except Exception:
+                pass
         return devices
 
     def _make_command_action(
@@ -233,7 +245,15 @@ class TrayApp:
         commands = self.config_manager.get_commands()
 
         menu_items: list[Any] = [
+            TrayItem(
+                "Abrir Painel Principal",
+                lambda _i, _m: self.ui_dispatcher(self.open_main_window_cb)
+                if self.open_main_window_cb
+                else None,
+                default=True,
+            ),
             TrayItem(self.get_tooltip_title(), lambda _i, _m: None, enabled=False),
+            TrayMenu.SEPARATOR,
         ]
 
         if not devices:
@@ -274,7 +294,6 @@ class TrayApp:
             TrayItem(
                 "Ver Logs",
                 lambda _i, _m: self.ui_dispatcher(self.open_log_window_cb),
-                default=True,
             ),
         )
         menu_items.append(TrayItem("Ferramentas e Configuração", tools_menu))
