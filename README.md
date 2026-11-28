@@ -1,44 +1,57 @@
-# Suite de Depuração Android
+# Suite de Depuração Android (v1.5.0)
 
-Aplicação desktop leve e portátil para Windows que permanece residente na **Bandeja do Sistema (System Tray)**, centralizando o gerenciamento de dispositivos Android via **ADB** (USB e Wi-Fi/mDNS), espelhamento de tela e câmera (Webcam para OBS Studio) via **scrcpy**, e compartilhamento de internet reversa USB via **gnirehtet**.
+Aplicação desktop moderna para Windows com **Painel Principal Unificado (Dashboard CustomTkinter)** integrado à **Bandeja do Sistema (System Tray)**, centralizando o gerenciamento de dispositivos Android via **ADB** (USB e Wi-Fi/mDNS), espelhamento de tela e câmera (Webcam Full HD para OBS Studio) via **scrcpy**, e compartilhamento de internet reversa USB via **gnirehtet**.
 
 ---
 
 ## Sumário
 
 1. [Descrição e Funcionalidades](#1-descrição-e-funcionalidades)
-2. [Estrutura de Pastas](#2-estrutura-de-pastas)
-3. [Como Iniciar a Aplicação pela Bandeja do Sistema](#3-como-iniciar-a-aplicação-pela-bandeja-do-sistema)
-4. [Como Conectar ou Parear um Aparelho por Wi-Fi](#4-como-conectar-ou-parear-um-aparelho-por-wi-fi)
-5. [Como Usar o Celular como Webcam no OBS Studio](#5-como-usar-o-celular-como-webcam-no-obs-studio)
-6. [Como Adicionar Comandos em `config/commands.json`](#6-como-adicionar-comandos-em-configcommandsjson)
-7. [Como Compilar e Atualizar o Executável](#7-como-compilar-e-atualizar-o-executável)
+2. [Persistência de Configurações em `%APPDATA%`](#2-persistência-de-configurações-em-appdata)
+3. [Estrutura de Pastas](#3-estrutura-de-pastas)
+4. [Como Usar o Painel Principal e a Bandeja do Sistema](#4-como-usar-o-painel-principal-e-a-bandeja-do-sistema)
+5. [Como Conectar ou Parear um Aparelho por Wi-Fi](#5-como-conectar-ou-parear-um-aparelho-por-wi-fi)
+6. [Como Usar o Celular como Webcam no OBS Studio](#6-como-usar-o-celular-como-webcam-no-obs-studio)
+7. [Como Adicionar Comandos em `commands.json`](#7-como-adicionar-comandos-em-commandsjson)
+8. [Como Compilar o Executável e o Instalador Windows (Inno Setup)](#8-como-compilar-o-executável-e-o-instalador-windows-inno-setup)
 
 ---
 
 ## 1. Descrição e Funcionalidades
 
-A **Suite de Depuração** substitui scripts `.bat` avulsos por uma ferramenta única, autocontida e extensível:
+A **Suite de Depuração v1.5.0** oferece uma experiência visual completa estilo dashboard (inspirada no Smart Connect / KDE Connect) aliada à leveza do System Tray:
 
-- **Monitoramento Automático (USB e Wi-Fi/mDNS)**: Detecta periodicamente dispositivos conectados via `adb devices -l`, identificando estado (`device`, `unauthorized`, `offline`), modelo comercial, serial físico (`ro.serialno`) e tipo de conexão (`USB` ou `Wi-Fi`, incluindo endpoints `IP:porta` e serviços `_adb-tls-connect._tcp`).
-- **Nomes Amigáveis e Persistência**: Associa dispositivos em `config/devices.json` pelo serial físico ou identificador, exibindo o nome amigável no menu da bandeja e memorizando o último endpoint Wi-Fi (`last_wifi_endpoint`).
-- **Depuração Sem Fio Completa**:
-  - **Pareamento Android 11+ (`adb pair`)**: Interface gráfica para inserir `IP:Porta` de pareamento e código de 6 dígitos, seguida de conexão automática.
-  - **Conexão Direta (`adb connect`)**: Conexão rápida com pré-preenchimento do último endpoint utilizado.
-  - **Ativação TCP/IP via USB (`adb tcpip 5555`)**: Ativa a porta 5555 no dispositivo conectado por USB, descobre automaticamente o IPv4 da interface `wlan0` e conecta via Wi-Fi.
-  - **Reconexão Rápida**: Reconecta todos os últimos endpoints Wi-Fi salvos com um clique.
-- **Catálogo Dinâmico de Comandos (`config/commands.json`)**:
-  - Espelhamento de tela (`scrcpy`).
-  - Modo Webcam (câmera traseira ou frontal, 1920x1080, com ou sem microfone).
-  - Processos compostos sincronizados (ex.: stream auxiliar de microfone iniciado 2 segundos antes do vídeo e encerrado automaticamente ao fechar a janela de vídeo).
-  - Internet reversa USB (`gnirehtet run`) com encerramento automático de instâncias anteriores.
+- **Janela Principal Unificada (`CustomTkinter`)**:
+  - **Aba `Dispositivos`**: Coluna lateral com cards clicáveis dos aparelhos cadastrados (`devices.json`) e detectados ao vivo (`adb devices -l`), badge de status (`● Online [USB]`, `● Online [Wi-Fi]` ou `○ Offline` com último `IP:Porta`), botão rápido **`⟳ Conectar`** de 1 clique em aparelhos offline, botão de renomear (`✎`), barra superior de pílulas de ação rápida (`Espelhar Tela`, `Webcam Traseira`, `Webcam Frontal`, `Webcam + Mic`, `Internet USB`, `+ Novo Wi-Fi`) e grade de cards para todos os comandos de `commands.json`.
+  - **Aba `Conexão Wi-Fi`**: Formulários integrados para `adb connect` (com dropdown de aparelhos/IPs salvos), pareamento Android 11+ (`adb pair` + `adb connect`) e botão **Reconectar Todos os Wi-Fi Salvos**.
+  - **Aba `Ferramentas & Logs`**: Botões rápidos para reiniciar o servidor ADB, abrir a pasta `%APPDATA%\SuiteDepuracao\config\`, recarregar JSONs, limpar logs e console de diagnóstico em tempo real.
+- **Integração Bidirecional com o System Tray**:
+  - Fechar a janela principal no botão `X` apenas a oculta (`withdraw`), mantendo o monitoramento ADB e processos filhos ativos na bandeja.
+  - Clicar no ícone da bandeja (ou em **"Abrir Painel Principal"**) restaura e foca a janela principal imediatamente.
+  - Suporte à flag `--minimized` para iniciar diretamente oculto na bandeja ao ligar o Windows.
 - **100% Portátil e Silenciosa**:
-  - Usa binários locais em `tools/` (`adb.exe`, `scrcpy.exe`, `gnirehtet.exe`) com variáveis `ADB`, `GNIREHTET_APK` e `PATH` isoladas, sem depender de Android Studio ou variáveis globais do Windows.
-  - Executa todos os processos em segundo plano com `CREATE_NO_WINDOW`, sem abrir janelas pretas de console.
+  - Usa binários locais em `tools/` (`adb.exe`, `scrcpy.exe`, `gnirehtet.exe`) com variáveis `ADB`, `GNIREHTET_APK` e `PATH` isoladas e `CREATE_NO_WINDOW`.
 
 ---
 
-## 2. Estrutura de Pastas
+## 2. Persistência de Configurações em `%APPDATA%`
+
+Para permitir a instalação padrão em `C:\Program Files\Suite de Depuração\` sem exigir permissões de administrador ao salvar novos dispositivos ou logs, os arquivos graváveis ficam armazenados em:
+
+```text
+%APPDATA%\SuiteDepuracao\
+├── config\
+│   ├── devices.json          # Dispositivos cadastrados, nomes amigáveis e último IP:Porta Wi-Fi
+│   └── commands.json         # Catálogo editável de ações e comandos por dispositivo
+└── logs\
+    └── suite_depuracao.log   # Histórico de execução e diagnóstico
+```
+
+- **Seed e Migração Automática**: Na primeira execução, caso `%APPDATA%\SuiteDepuracao\config\` ainda não possua os arquivos, a aplicação migra automaticamente os arquivos existentes de `config/` do projeto ou copia os templates padrão de `config_defaults/`.
+
+---
+
+## 3. Estrutura de Pastas
 
 ```text
 D:\Dev\Projetos\Suite de depuração\
@@ -46,144 +59,97 @@ D:\Dev\Projetos\Suite de depuração\
 ├── requirements.txt
 ├── build.bat
 ├── config\
-│   ├── devices.json          # Dispositivos conhecidos, nomes amigáveis e último IP:porta Wi-Fi
-│   └── commands.json         # Catálogo extensível de ações e presets por dispositivo
+│   ├── devices.json          # Template inicial de dispositivos
+│   └── commands.json         # Template inicial de comandos
+├── installer\
+│   └── SuiteDepuracao.iss    # Script Inno Setup 6 para gerar o instalador Windows
 ├── tools\
 │   ├── platform-tools\       # adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll
-│   ├── scrcpy\               # scrcpy.exe v5.0.1, scrcpy-server e DLLs (SDL3, FFmpeg, etc.)
-│   └── gnirehtet\            # gnirehtet.exe (Rust) e gnirehtet.apk
+│   ├── scrcpy\               # scrcpy.exe, scrcpy-server e DLLs
+│   └── gnirehtet\            # gnirehtet.exe e gnirehtet.apk
 ├── src\
-│   ├── main.py               # Ponto de entrada, inicialização do Tray e loop de monitoramento
+│   ├── main.py               # Ponto de entrada (--minimized, --self-test), Dashboard e Tray
 │   ├── core\
-│   │   ├── paths.py          # Resolução de caminhos (modo dev vs. executável PyInstaller)
+│   │   ├── paths.py          # Separação entre APP_DIR (somente-leitura) e USER_DATA_DIR (%APPDATA%)
 │   │   ├── adb_manager.py    # Descoberta ADB, parser de dispositivos, pair/connect/tcpip
-│   │   ├── config_manager.py # Leitura e escrita atômica/segura de devices.json e commands.json
+│   │   ├── config_manager.py # Leitura e escrita atômica de devices.json e commands.json
 │   │   └── command_runner.py # Interpolação de placeholders e ciclo de vida de processos filhos
 │   └── ui\
-│       ├── tray_app.py       # Ícone da bandeja e construção dinâmica de menus (pystray)
-│       ├── wifi_dialog.py    # Diálogo de conexão e pareamento Wi-Fi (Android 11+)
-│       ├── device_dialog.py  # Diálogo para renomear e salvar dispositivo
-│       └── log_window.py     # Visualizador de logs e histórico de comandos/erros
+│       ├── main_window.py    # Janela principal (Dashboard com abas Dispositivos, Wi-Fi e Ferramentas)
+│       ├── icon_generator.py # Gerador de ícones PNG em alta resolução e icon.ico multi-resolução
+│       ├── tray_app.py       # Ícone da bandeja e menus dinâmicos (pystray)
+│       ├── wifi_dialog.py    # Diálogo modal auxiliar de conexão e pareamento Wi-Fi
+│       ├── device_dialog.py  # Diálogo modal para renomear aparelho
+│       └── log_window.py     # Buffer thread-safe de logs (LogStore) e janela auxiliar
 ├── assets\
-│   └── icon.png              # Ícone da aplicação na bandeja do sistema
-└── dist\
-    └── SuiteDepuracao\
-        └── SuiteDepuracao.exe # Executável final portátil gerado pelo build.bat
+│   ├── icon.ico              # Ícone multi-resolução (16, 32, 48, 256) do executável e instalador
+│   ├── icon.png              # Ícone da bandeja do sistema
+│   └── icons\                # Ícones vetoriais renderizados via Pillow para a interface
+├── dist\
+│   └── SuiteDepuracao\
+│       └── SuiteDepuracao.exe # Executável compilado pelo PyInstaller
+└── installer_output\
+    └── Setup_SuiteDepuracao_v1.5.0.exe # Instalador oficial do Windows gerado pelo Inno Setup
 ```
 
 ---
 
-## 3. Como Iniciar a Aplicação pela Bandeja do Sistema
+## 4. Como Usar o Painel Principal e a Bandeja do Sistema
 
-### Usando o Executável Portátil (Recomendado)
-
-1. Execute `dist\SuiteDepuracao\SuiteDepuracao.exe` (ou o atalho `SuiteDepuracao.lnk` na raiz do projeto).
-2. O ícone da **Suite de Depuração** aparecerá na **Bandeja do Sistema (System Tray)**, próximo ao relógio do Windows.
-3. Passe o mouse sobre o ícone para ver o tooltip com a quantidade de dispositivos conectados (`Suite de Depuração (X conectado(s))`).
-4. Clique com o **botão direito** no ícone para abrir o menu dinâmico de dispositivos, ações, conexões Wi-Fi e ferramentas.
-
-### Em Modo de Desenvolvimento (Python)
-
-```bat
-.venv\Scripts\python.exe src\main.py
-```
+1. Inicie a **Suite de Depuração** pelo Menu Iniciar, Área de Trabalho ou executando `dist\SuiteDepuracao\SuiteDepuracao.exe`.
+2. O **Painel Principal** será aberto exibindo seus dispositivos na coluna lateral esquerda e os cards de ação à direita.
+3. Para minimizar para a bandeja, clique no botão **`X`** da janela ou em **`Minimizar para Bandeja`** no canto superior direito.
+4. Para reabrir o painel a qualquer momento, basta **clicar com o botão esquerdo** no ícone da bandeja do sistema ou escolher **`Abrir Painel Principal`** no menu de contexto.
+5. Para encerrar completamente a aplicação (fechando eventuais instâncias abertas de `scrcpy`/`gnirehtet`), clique em **`Sair`** no menu da bandeja ou em **`Encerrar Suite`** na aba `Ferramentas & Logs`.
 
 ---
 
-## 4. Como Conectar ou Parear um Aparelho por Wi-Fi
+## 5. Como Conectar ou Parear um Aparelho por Wi-Fi
 
-### 4.1. Parear Novo Aparelho (Android 11 ou superior)
+### 5.1. Reconexão Rápida em 1 Clique pelo Card
+- Se o aparelho já estiver salvo em `devices.json` com um endpoint Wi-Fi (ex.: `192.168.100.223:38771`) e estiver offline, clique diretamente no botão **`⟳ Conectar`** dentro do card do aparelho.
 
-1. No celular, acesse **Configurações > Opções do desenvolvedor > Depuração por Wi-Fi** e ative a chave.
-2. Toque em **Parear o dispositivo com um código de pareamento**.
-3. No menu da bandeja da Suite de Depuração, clique em **Conexão Sem Fio > Parear Novo Aparelho Wi-Fi...**.
-4. Informe:
-   - **IP:Porta de Pareamento** (ex.: `192.168.1.50:37123`)
-   - **Código de Pareamento de 6 dígitos** (ex.: `123456`)
-   - **Porta de Conexão/Depuração** (opcionalmente exibida na tela principal de Depuração por Wi-Fi, ex.: `192.168.1.50:41555`)
-5. Clique em **Parear e Conectar**. O aparelho aparecerá automaticamente no menu da bandeja.
+### 5.2. Parear Novo Aparelho (Android 11+)
+1. Abra a aba **`Conexão Wi-Fi`** na janela principal.
+2. No celular, ative **Opções do desenvolvedor > Depuração por Wi-Fi** e toque em **Parear o dispositivo com um código de pareamento**.
+3. Preencha o **IP:Porta de Pareamento**, o **Código de 6 dígitos** e o **IP:Porta de Depuração** e clique em **`Parear e Conectar`**.
 
-### 4.2. Conectar via Wi-Fi (`IP:Porta`)
-
-1. No menu da bandeja, clique em **Conexão Sem Fio > Conectar via Wi-Fi (IP:Porta)...**.
-2. O campo já virá pré-preenchido com o último endpoint salvo. Ajuste se necessário e clique em **Conectar**.
-
-### 4.3. Ativar Wi-Fi (TCP/IP 5555) a partir do USB
-
-1. Conecte o aparelho por cabo USB e aguarde ele aparecer no menu com a tag `[USB]`.
-2. Abra o submenu do aparelho e clique em **Ativar Wi-Fi (TCP/IP)**.
-3. A Suite executará `adb tcpip 5555`, descobrirá automaticamente o IP da interface `wlan0` do celular e fará `adb connect <ip>:5555`. Em seguida, você já pode remover o cabo USB.
+### 5.3. Ativar Wi-Fi (TCP/IP 5555) via Cabo USB
+1. Conecte o aparelho via USB.
+2. No card do aparelho, clique em **`Ativar Wi-Fi (TCP/IP)`**. A Suite ativará a porta `5555`, descobrirá o IP `wlan0` do aparelho e conectará automaticamente via Wi-Fi.
 
 ---
 
-## 5. Como Usar o Celular como Webcam no OBS Studio
+## 6. Como Usar o Celular como Webcam no OBS Studio
 
-1. Clique no ícone da bandeja, selecione o seu aparelho conectado e escolha uma das opções de Webcam:
+1. Selecione seu aparelho na aba **`Dispositivos`** e clique em uma das opções de Webcam (pílulas superiores ou cards principais):
    - **Webcam — Traseira, sem áudio**
    - **Webcam — Frontal, sem áudio**
    - **Webcam — Traseira com microfone**
    - **Webcam — Frontal com microfone**
-2. Uma janela do `scrcpy` em `1920x1080` será aberta com o título `Webcam <Nome do Aparelho> (Traseira)` ou `(Frontal)`.
-3. Nos modos **com microfone**, a aplicação inicia primeiro o processo de captura de áudio (`--no-video --audio-source=mic`), aguarda 2 segundos e abre a janela de vídeo (`--no-audio`). Quando você fechar a janela de vídeo, o processo de áudio será encerrado automaticamente.
-4. No **OBS Studio**:
-   - Adicione uma fonte do tipo **Captura de Janela (Window Capture)**.
-   - Selecione a janela `[scrcpy.exe]: Webcam <Nome do Aparelho> ...`.
-   - Caso tenha escolhido a opção com microfone, o áudio do celular será reproduzido no dispositivo de saída padrão do Windows (capturado pelo Áudio do Desktop no OBS).
+2. No **OBS Studio**, adicione uma fonte **Captura de Janela (Window Capture)** e selecione a janela `[scrcpy.exe]: Webcam <Nome do Aparelho> ...`.
 
 ---
 
-## 6. Como Adicionar Comandos em `config/commands.json`
+## 7. Como Adicionar Comandos em `commands.json`
 
-Você pode adicionar, editar ou remover ações a qualquer momento editando `config/commands.json` sem precisar recompilar o executável. Após salvar o arquivo, basta clicar em **Ferramentas e Configuração > Recarregar Configurações** no menu da bandeja.
+Clique em **`Abrir Pasta de Configuração (%APPDATA%)`** na aba **`Ferramentas & Logs`**, edite o arquivo `commands.json` e clique em **`Recarregar Configurações (JSON)`**.
 
-### Placeholders Suportados
-
-| Placeholder | Valor em Tempo de Execução |
-|---|---|
-| `{adb}` | Caminho absoluto de `tools/platform-tools/adb.exe` |
-| `{scrcpy}` | Caminho absoluto de `tools/scrcpy/scrcpy.exe` |
-| `{gnirehtet}` | Caminho absoluto de `tools/gnirehtet/gnirehtet.exe` |
-| `{serial}` | Serial atual do dispositivo no ADB (`0085813819`, `192.168.1.50:5555`, etc.) |
-| `{device_name}` | Nome amigável configurado para o dispositivo |
-
-### Exemplo de Comando Simples
-
-```json
-{
-  "id": "espelhar_60fps",
-  "name": "Espelhar Tela (60 FPS)",
-  "type": "single",
-  "command": "\"{scrcpy}\" -s {serial} --max-fps=60 --window-title=\"{device_name}\""
-}
-```
-
-### Exemplo de Comando Composto (Áudio + Vídeo Vinculados)
-
-```json
-{
-  "id": "webcam_back_mic",
-  "name": "Webcam — Traseira com microfone",
-  "type": "composite",
-  "background_command": "\"{scrcpy}\" -s {serial} --no-video --audio-source=mic",
-  "delay_seconds": 2.0,
-  "primary_command": "\"{scrcpy}\" -s {serial} --video-source=camera --camera-facing=back --camera-size=1920x1080 --video-codec=h265 --no-audio --window-title=\"Webcam {device_name} (Traseira)\"",
-  "terminate_background_on_primary_exit": true
-}
-```
+Placeholders suportados: `{adb}`, `{scrcpy}`, `{gnirehtet}`, `{serial}`, `{device_name}`.
 
 ---
 
-## 7. Como Compilar e Atualizar o Executável
+## 8. Como Compilar o Executável e o Instalador Windows (Inno Setup)
 
-Para gerar ou atualizar a distribuição portátil em `dist\SuiteDepuracao\SuiteDepuracao.exe`, execute na raiz do projeto:
+Execute na raiz do projeto:
 
 ```bat
 build.bat
 ```
 
-O script `build.bat` realiza automaticamente:
-1. Criação/ativação do ambiente virtual `.venv`.
-2. Instalação das dependências de `requirements.txt` (`pystray`, `Pillow`, `customtkinter`, `pyinstaller`).
-3. Compilação com PyInstaller em modo `--noconsole --onedir --name SuiteDepuracao`.
-4. Cópia das pastas `config\`, `assets\` e `tools\` para `dist\SuiteDepuracao\`.
-5. Criação de um atalho `SuiteDepuracao.lnk` na raiz do projeto apontando para `dist\SuiteDepuracao\SuiteDepuracao.exe`.
+O script `build.bat` executa automaticamente:
+1. Criação/ativação da `.venv` e instalação do `requirements.txt`.
+2. Geração de todos os ícones em `assets/icons/` e `assets/icon.ico` (16x16, 32x32, 48x48, 256x256).
+3. Compilação de `dist\SuiteDepuracao\SuiteDepuracao.exe` via PyInstaller (`--noconsole --onedir --icon=assets/icon.ico`).
+4. Cópia de `config\`, `config_defaults\`, `assets\` e `tools\` para `dist\SuiteDepuracao\`.
+5. Compilação de `installer\SuiteDepuracao.iss` via **Inno Setup 6 (`ISCC.exe`)**, gerando o instalador `installer_output\Setup_SuiteDepuracao_v1.5.0.exe`.
