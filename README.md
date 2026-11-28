@@ -1,6 +1,22 @@
 # Suite de Depuração Android (v2.0.0)
 
-Aplicação desktop moderna para Windows com **Painel Principal Contextual (Dashboard CustomTkinter)** integrado à **Bandeja do Sistema (System Tray)**, centralizando o gerenciamento de dispositivos Android via **ADB** (USB e Wi-Fi/mDNS), espelhamento de tela, **Configurador Persistente de Webcam para OBS Studio** via **scrcpy**, e controle de ligação/desligamento de internet reversa USB via **gnirehtet**.
+[![Licença: MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-blue.svg)](LICENSE)
+[![Plataforma: Windows](https://img.shields.io/badge/Plataforma-Windows%2010%2F11%20(64--bit)-0078D6.svg)](https://github.com/tgtbds/Suite_de_depuracao/releases)
+[![Versão: v2.0.0](https://img.shields.io/badge/Release-v2.0.0-success.svg)](https://github.com/tgtbds/Suite_de_depuracao/releases/latest)
+
+Aplicação desktop open-source para Windows com **Painel Principal Contextual (Dashboard CustomTkinter)** integrado à **Bandeja do Sistema (System Tray)**, centralizando o gerenciamento de dispositivos Android via **ADB** (USB e Wi-Fi/mDNS), espelhamento de tela, **Configurador Persistente de Webcam para OBS Studio** via **scrcpy**, e controle de ligação/desligamento de internet reversa USB via **gnirehtet**.
+
+---
+
+## 📥 Download e Instalação (Windows)
+
+Para usuários finais, não é necessário instalar Python nem configurar ferramentas manualmente — o instalador oficial já inclui todas as dependências empacotadas (`scrcpy`, `gnirehtet` e `adb`):
+
+1. Acesse a aba **[Releases do Repositório](https://github.com/tgtbds/Suite_de_depuracao/releases)**.
+2. Baixe o instalador da versão mais recente:
+   - **[`Setup_SuiteDepuracao_v2.0.0.exe`](https://github.com/tgtbds/Suite_de_depuracao/releases/download/v2.0.0/Setup_SuiteDepuracao_v2.0.0.exe)** *(Recomendado — Interface Contextual v2.0)*
+   - *(Versão anterior disponível no histórico de releases: `Setup_SuiteDepuracao_v1.5.0.exe`)*
+3. Execute o instalador e siga os passos na tela. O aplicativo criará atalhos no Menu Iniciar e na Área de Trabalho.
 
 ---
 
@@ -13,6 +29,8 @@ Aplicação desktop moderna para Windows com **Painel Principal Contextual (Dash
 5. [Como Conectar ou Parear um Aparelho por Wi-Fi](#5-como-conectar-ou-parear-um-aparelho-por-wi-fi)
 6. [Como Usar o Celular como Webcam no OBS Studio](#6-como-usar-o-celular-como-webcam-no-obs-studio)
 7. [Como Compilar o Executável e o Instalador Windows (Inno Setup)](#7-como-compilar-o-executável-e-o-instalador-windows-inno-setup)
+8. [Créditos, Tecnologias e Licenças de Terceiros](#8-créditos-tecnologias-e-licenças-de-terceiros)
+9. [Licença do Projeto](#9-licença-do-projeto)
 
 ---
 
@@ -64,8 +82,9 @@ Exemplo de estrutura de `webcam_settings` salva automaticamente por aparelho em 
 ## 3. Estrutura de Pastas
 
 ```text
-D:\Dev\Projetos\Suite de depuração\
+Suite_de_depuracao/
 ├── README.md
+├── LICENSE
 ├── requirements.txt
 ├── build.bat
 ├── config\
@@ -74,9 +93,9 @@ D:\Dev\Projetos\Suite de depuração\
 ├── installer\
 │   └── SuiteDepuracao.iss    # Script Inno Setup 6 (v2.0.0) com fechamento automático de processos
 ├── tools\
-│   ├── platform-tools\       # adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll
-│   ├── scrcpy\               # scrcpy.exe, scrcpy-server e DLLs
-│   └── gnirehtet\            # gnirehtet.exe e gnirehtet.apk
+│   ├── platform-tools\       # adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll (ignorados no Git)
+│   ├── scrcpy\               # scrcpy.exe, scrcpy-server e DLLs (ignorados no Git)
+│   └── gnirehtet\            # gnirehtet.exe e gnirehtet.apk (ignorados no Git)
 ├── src\
 │   ├── main.py               # Ponto de entrada (--minimized, --self-test), Dashboard e Tray
 │   ├── core\
@@ -91,15 +110,10 @@ D:\Dev\Projetos\Suite de depuração\
 │       ├── wifi_dialog.py    # Diálogo modal auxiliar de conexão e pareamento Wi-Fi
 │       ├── device_dialog.py  # Diálogo modal para renomear aparelho
 │       └── log_window.py     # Buffer thread-safe de logs (LogStore) e janela auxiliar
-├── assets\
-│   ├── icon.ico              # Ícone multi-resolução (16, 32, 48, 256) do executável e instalador
-│   ├── icon.png              # Ícone da bandeja do sistema
-│   └── icons\                # Ícones vetoriais renderizados via Pillow para a interface
-├── dist\
-│   └── SuiteDepuracao\
-│       └── SuiteDepuracao.exe # Executável compilado pelo PyInstaller
-└── installer_output\
-    └── Setup_SuiteDepuracao_v2.0.0.exe # Instalador oficial do Windows gerado pelo Inno Setup
+└── assets\
+    ├── icon.ico              # Ícone multi-resolução (16, 32, 48, 256) do executável e instalador
+    ├── icon.png              # Ícone da bandeja do sistema
+    └── icons\                # Ícones vetoriais renderizados via Pillow para a interface
 ```
 
 ---
@@ -145,10 +159,38 @@ D:\Dev\Projetos\Suite de depuração\
 
 ## 7. Como Compilar o Executável e o Instalador Windows (Inno Setup)
 
-Execute na raiz do projeto:
+Para compilar localmente a partir do código-fonte:
+
+1. Certifique-se de posicionar os binários nas pastas `tools/platform-tools/`, `tools/scrcpy/` e `tools/gnirehtet/`.
+2. Execute na raiz do projeto:
 
 ```bat
 build.bat
 ```
 
 O script `build.bat` compila `dist\SuiteDepuracao\SuiteDepuracao.exe` via PyInstaller, copia `config\`, `config_defaults\`, `assets\` e `tools\`, e gera o instalador `installer_output\Setup_SuiteDepuracao_v2.0.0.exe` via **Inno Setup 6 (`ISCC.exe`)**.
+
+---
+
+## 8. Créditos, Tecnologias e Licenças de Terceiros
+
+A **Suite de Depuração** atua como uma interface gráfica e orquestradora de processos para ferramentas consolidadas do ecossistema Android. Agradecemos aos autores e mantenedores dos projetos abaixo:
+
+| Projeto / Componente | Autor / Organização | Licença | Função na Suite de Depuração |
+| :--- | :--- | :--- | :--- |
+| **[scrcpy](https://github.com/Genymobile/scrcpy)** | Genymobile / Romain Vimont (`@rom1v`) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) | Espelhamento de tela de baixa latência, modo câmera V4L2/DirectShow/Window para OBS Studio e captura de áudio/microfone. |
+| **[gnirehtet](https://github.com/Genymobile/gnirehtet)** | Genymobile / Romain Vimont (`@rom1v`) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) | Tethering reverso (compartilhamento de internet do PC para o Android via USB sem necessidade de root). |
+| **[Android SDK Platform-Tools (`adb`)](https://developer.android.com/tools/releases/platform-tools)** | Google LLC / Android Open Source Project (AOSP) | [Android SDK License](https://developer.android.com/studio/terms) | Comunicação ADB por cabo USB, pareamento sem fio (`adb pair`), conexão TCP/IP (`adb connect`) e envio de intents. |
+| **[CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)** | Tom Schimansky | [MIT License](https://opensource.org/licenses/MIT) | Interface gráfica moderna em modo escuro para o Painel Principal Contextual e diálogos modais. |
+| **[pystray](https://github.com/moses-palmer/pystray)** | Moses Palmér | [LGPLv3](https://www.gnu.org/licenses/lgpl-3.0.html) | Integração e menus dinâmicos na Bandeja do Sistema do Windows (`System Tray`). |
+| **[Pillow (PIL Fork)](https://github.com/python-pillow/Pillow)** | Jeffrey A. Clark e contribuidores | [HPND License](https://raw.githubusercontent.com/python-pillow/Pillow/main/LICENSE) | Renderização vetorial dos ícones da interface e geração do `icon.ico` multi-resolução. |
+| **[PyInstaller](https://github.com/pyinstaller/pyinstaller)** | PyInstaller Development Team | [GPLv2 + Bootloader Exception](https://pyinstaller.org/en/stable/license.html) | Empacotamento da aplicação Python em executável standalone para Windows. |
+| **[Inno Setup](https://jrsoftware.org/isinfo.php)** | Jordan Russell e Martijn Laan | [Inno Setup License](https://jrsoftware.org/files/is/license.txt) | Criação do instalador oficial para Windows (`Setup_SuiteDepuracao_v2.0.0.exe`). |
+
+> **Nota legal:** Os binários de terceiros (`scrcpy`, `gnirehtet` e `adb`) não estão versionados na árvore de código-fonte Git e são empacotados apenas nos instaladores distribuídos nas Releases para conveniência do usuário final, permanecendo integralmente regidos por suas respectivas licenças originais.
+
+---
+
+## 9. Licença do Projeto
+
+O código-fonte original deste projeto é distribuído sob a licença **MIT**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.

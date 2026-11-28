@@ -1,0 +1,38 @@
+MIT License
+
+Copyright (c) 2026 tgtbds (Suite de Depuração)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+AVISO SOBRE COMPONENTES E BINÁRIOS DE TERCEIROS (THIRD-PARTY SOFTWARE NOTICE):
+
+Esta licença MIT aplica-se exclusivamente ao código-fonte original da "Suite de Depuração".
+As ferramentas externas invocadas ou distribuídas junto aos instaladores possuem suas próprias
+licenças e direitos autorais de seus respectivos autores:
+
+- scrcpy (Genymobile / Romain Vimont): Apache License 2.0 (https://github.com/Genymobile/scrcpy)
+- gnirehtet (Genymobile / Romain Vimont): Apache License 2.0 (https://github.com/Genymobile/gnirehtet)
+- Android SDK Platform-Tools / adb (Google LLC / AOSP): Android Software Development Kit License Agreement
+- CustomTkinter (Tom Schimansky): MIT License
+- pystray (Moses Palmér): GNU Lesser General Public License v3.0 (LGPLv3)
+- Pillow (Jeffrey A. Clark e contribuidores): Historical Permission Notice and Disclaimer (HPND)
+- PyInstaller: GPLv2 com exceção especial para o bootloader
+- Inno Setup (Jordan Russell / Martijn Laan): Inno Setup License (https://jrsoftware.org/files/is/license.txt)
