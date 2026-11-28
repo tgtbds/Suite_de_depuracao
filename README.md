@@ -20,6 +20,33 @@ Para usuários finais, não é necessário instalar Python nem configurar ferram
 
 ---
 
+## ⚙️ Requisitos Mínimos e Preparação do Aparelho Android
+
+### 💻 Requisitos do Computador (PC)
+- **Sistema Operacional**: Windows 10 ou **Windows 11** (64-bit).
+- **Memória RAM**: Mínimo de **4 GB de RAM** (recomendado **8 GB ou mais** caso utilize em conjunto com o OBS Studio em 1080p/60fps).
+- **Espaço em Disco**: Aproximadamente **150 MB** de espaço livre para a instalação completa (já incluindo os binários integrados do `adb`, `scrcpy` e `gnirehtet`).
+- **Conectividade**:
+  - Porta **USB 2.0 ou 3.0** com cabo de dados (cabos apenas de carregamento não transmitem dados ADB); e/ou
+  - Rede **Wi-Fi local** (computador e celular conectados ao mesmo roteador/sub-rede para uso via ADB Wi-Fi).
+
+### 📱 Requisitos do Aparelho Android (Obrigatório)
+Para que a **Suite de Depuração** reconheça e controle o seu smartphone ou tablet, **é indispensável preparar o aparelho antes da primeira conexão**:
+
+1. **Versão do Android**:
+   - **Android 5.0 (API 21)+** para espelhamento de tela e internet reversa USB (`gnirehtet`).
+   - **Android 11+** para pareamento sem fio nativo via código de 6 dígitos (`Depuração por Wi-Fi`) e captura de áudio do dispositivo.
+   - **Android 12+** para uso do modo **Webcam nativo** (`--video-source=camera` no `scrcpy`).
+2. **Ativar as Opções do Desenvolvedor**:
+   - Abra as **Configurações** do aparelho > **Sobre o telefone** (ou *Informações do software*) e toque **7 vezes seguidas** em **Número da versão** (*Build number* / *Versão da MIUI/HyperOS/One UI*) até aparecer a mensagem *"Você agora é um desenvolvedor!"*.
+3. **Ativar a Depuração USB e/ou Depuração por Wi-Fi**:
+   - Acesse **Configurações** > **Sistema** (ou *Configurações adicionais*) > **Opções do desenvolvedor**.
+   - Ative a chave **Depuração USB** (para uso via cabo) e/ou **Depuração por Wi-Fi / Depuração sem fio** (para uso sem cabo).
+   - Ao conectar pela primeira vez, marque a caixa **"Sempre permitir a partir deste computador"** na tela do celular e toque em **Permitir**.
+   - > **💡 Importante (Variações por Fabricante):** Em alguns aparelhos (como Xiaomi/POCO/Redmi, Realme, OPPO, Vivo ou Samsung), pode ser necessário ativar opções adicionais dentro das *Opções do Desenvolvedor*, como **"Depuração USB (Configurações de segurança)"** (para permitir controle de toque/mouse pelo PC), **"Instalar via USB"** (necessário para o `gnirehtet` instalar o cliente VPN auxiliar) ou **"Desativar monitoramento de permissão"**. **Consulte a documentação oficial do fabricante do seu aparelho** caso o procedimento para habilitar o Modo de Desenvolvedor ou a Depuração USB/Wi-Fi seja diferente no seu modelo.
+
+---
+
 ## 🖥️ Capturas de Tela (Interface v2.0.0)
 
 ### 1. Painel Principal Contextual (`Dispositivos`, `Webcam OBS` e `Atalhos`)
