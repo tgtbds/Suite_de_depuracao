@@ -20,6 +20,19 @@ Para usuários finais, não é necessário instalar Python nem configurar ferram
 
 ---
 
+## 🖥️ Capturas de Tela (Interface v2.0.0)
+
+### 1. Painel Principal Contextual (`Dispositivos`, `Webcam OBS` e `Atalhos`)
+![Tela Principal da Suite de Depuração](docs/screenshots/SuiteDepuracao_tela%20principal.png)
+
+### 2. Conexão e Pareamento Sem Fio (`ADB Wi-Fi / mDNS`)
+![Conexão e Pareamento Wi-Fi](docs/screenshots/SuiteDepuracao_conex%C3%A3o.png)
+
+### 3. Ferramentas do Ambiente e Logs em Tempo Real
+![Ferramentas e Logs em Tempo Real](docs/screenshots/SuiteDepuracao_ferramentas%20e%20logs.png)
+
+---
+
 ## Sumário
 
 1. [Novidades da Versão 2.0 (Interface Contextual e Configurador Persistente)](#1-novidades-da-versão-20-interface-contextual-e-configurador-persistente)
