@@ -248,6 +248,13 @@ def run_self_test() -> int:
         for required_key in ("fps", "resolution", "orientation_mode", "mirrored", "mic_enabled", "torch_enabled"):
             assert required_key in ws, f"Chave {required_key} ausente em webcam_settings de {dev_key}"
 
+    from src.core.config_manager import compute_scrcpy_orientation_flag
+
+    assert compute_scrcpy_orientation_flag("horizontal", True) == "--orientation=flip0"
+    assert compute_scrcpy_orientation_flag("horizontal", False) == "--orientation=0"
+    assert compute_scrcpy_orientation_flag("portrait", True) == "--orientation=flip270"
+    assert compute_scrcpy_orientation_flag("portrait", False) == "--orientation=90"
+
     spec_back = app.config_manager.build_webcam_command_spec("0085813819", facing="back")
     assert "--camera-facing=back" in spec_back.get("command", spec_back.get("primary_command", ""))
 

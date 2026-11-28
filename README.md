@@ -117,7 +117,7 @@ D:\Dev\Projetos\Suite de depuração\
 - **Taxa de Quadros (FPS)**: `29.97`, `30` ou `60` (`--camera-fps`).
 - **Resolução**: `720p` (`1280x720`) ou `1080p` (`1920x1080`).
 - **Enquadramento**: `Horizontal (Paisagem)` ou `Retrato (Vertical)`.
-- **Espelhamento Inicial**: Marcado por padrão (`True`), mapeando automaticamente para `--orientation=flip90` (Horizontal Espelhado), `--orientation=flip0` (Retrato Espelhado), `--orientation=90` (Horizontal Normal) ou `--orientation=0` (Retrato Normal).
+- **Espelhamento Inicial**: Marcado por padrão (`True`), aplicando espelhamento lateral sem deixar a imagem de ponta-cabeça: `--orientation=flip0` (Horizontal Espelhado), `--orientation=flip270` (Retrato Espelhado), `--orientation=0` (Horizontal Normal) ou `--orientation=90` (Retrato Normal).
 - **Microfone do Celular**: Quando ativado, sobe o stream auxiliar `--no-video --audio-source=mic`, aguarda `2.0s`, abre a janela de vídeo da câmera e encerra o áudio automaticamente quando a câmera é fechada.
 - **Flash / Lanterna** (somente na `Webcam Traseira`): Adiciona `--camera-torch`.
 - Exibe ao lado os atalhos ao vivo da câmera (`Alt + Shift + Setas`, `Alt + Setas`, `Alt + T`, `Alt + Shift + T`, `Alt + W`).

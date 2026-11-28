@@ -71,13 +71,13 @@ DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
             "id": "webcam_back_no_audio",
             "name": "Webcam — Traseira, sem áudio",
             "type": "single",
-            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --no-audio --window-title="Webcam {device_name} (Traseira)"',
+            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1280x720 --camera-fps=30 --orientation=flip0 --no-audio --window-title="Webcam {device_name} (Traseira)"',
         },
         {
             "id": "webcam_front_no_audio",
             "name": "Webcam — Frontal, sem áudio",
             "type": "single",
-            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --no-audio --window-title="Webcam {device_name} (Frontal)"',
+            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --orientation=flip0 --no-audio --window-title="Webcam {device_name} (Frontal)"',
         },
         {
             "id": "webcam_back_mic",
@@ -85,7 +85,7 @@ DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
             "type": "composite",
             "background_command": '"{scrcpy}" -s {serial} --no-video --audio-source=mic',
             "delay_seconds": 2.0,
-            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Traseira)"',
+            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1280x720 --camera-fps=30 --orientation=flip0 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Traseira)"',
             "terminate_background_on_primary_exit": True,
         },
         {
@@ -94,7 +94,7 @@ DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
             "type": "composite",
             "background_command": '"{scrcpy}" -s {serial} --no-video --audio-source=mic',
             "delay_seconds": 2.0,
-            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Frontal)"',
+            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --orientation=flip0 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Frontal)"',
             "terminate_background_on_primary_exit": True,
         },
         {
@@ -150,20 +150,20 @@ def normalize_webcam_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def compute_scrcpy_orientation_flag(orientation_mode: str, mirrored: bool) -> str:
-    """Mapeia (orientation_mode, mirrored) para a flag `--orientation` do scrcpy v5.0.1:
-    - Espelhada=True e Retrato -> --orientation=flip0
-    - Espelhada=True e Horizontal -> --orientation=flip90
-    - Espelhada=False e Retrato -> --orientation=0
-    - Espelhada=False e Horizontal -> --orientation=90
+    """Mapeia (orientation_mode, mirrored) para a flag `--orientation` do scrcpy v5.0.1.
+
+    No modo câmera (`--video-source=camera` com `--camera-size=1280x720` ou `1920x1080`),
+    o sensor da câmera já entrega o quadro nativamente em Paisagem (Horizontal, `0°`),
+    e a keyword `flip` no scrcpy aplica espelhamento horizontal ANTES da rotação horária:
+    - Horizontal (Paisagem) + Espelhada=True  -> `--orientation=flip0` (espelho lateral puro, sem girar)
+    - Horizontal (Paisagem) + Espelhada=False -> `--orientation=0` (paisagem natural, sem girar)
+    - Retrato (Vertical)    + Espelhada=True  -> `--orientation=flip270` (em pé 90° + espelho lateral na vertical, sem ficar de ponta-cabeça)
+    - Retrato (Vertical)    + Espelhada=False -> `--orientation=90` (em pé 90° natural, sem espelhar)
     """
     is_portrait = str(orientation_mode).strip().lower() in ("portrait", "retrato")
-    if mirrored and is_portrait:
-        return "--orientation=flip0"
-    if mirrored and not is_portrait:
-        return "--orientation=flip90"
-    if not mirrored and is_portrait:
-        return "--orientation=0"
-    return "--orientation=90"
+    if is_portrait:
+        return "--orientation=flip270" if mirrored else "--orientation=90"
+    return "--orientation=flip0" if mirrored else "--orientation=0"
 
 
 class ConfigManager:
