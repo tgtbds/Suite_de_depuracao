@@ -9,7 +9,20 @@
         "0085813819",
         "192.168.100.223:38771"
       ],
-      "last_wifi_endpoint": "192.168.100.223:38771"
+      "last_wifi_endpoint": "192.168.100.223:38771",
+      "mirror_settings": {
+        "turn_screen_off": false,
+        "keep_active": false,
+        "no_audio": false
+      },
+      "webcam_settings": {
+        "fps": "30",
+        "resolution": "720p",
+        "orientation_mode": "horizontal",
+        "mirrored": true,
+        "mic_enabled": false,
+        "torch_enabled": false
+      }
     },
     "ZF525NKQD2": {
       "friendly_name": "Moto Edge 60",
@@ -19,7 +32,20 @@
         "ZF525NKQD2",
         "adb-ZF525NKQD2-T5X5y0._adb-tls-connect._tcp"
       ],
-      "last_wifi_endpoint": ""
+      "last_wifi_endpoint": "",
+      "mirror_settings": {
+        "turn_screen_off": false,
+        "keep_active": false,
+        "no_audio": false
+      },
+      "webcam_settings": {
+        "fps": "30",
+        "resolution": "720p",
+        "orientation_mode": "horizontal",
+        "mirrored": true,
+        "mic_enabled": false,
+        "torch_enabled": false
+      }
     }
   }
 }

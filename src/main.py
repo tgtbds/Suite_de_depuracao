@@ -108,7 +108,7 @@ class SuiteDepuracaoApplication:
             level=logging.INFO,
             format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         )
-        self.log_store.append("Inicializando Suite de Depuração v1.5.0...")
+        self.log_store.append("Inicializando Suite de Depuração v2.0.0...")
         self.log_store.append(f"Diretório de Dados (%APPDATA%): {get_user_data_dir()}")
         self.log_store.append(f"ADB: {get_adb_path()}")
         self.log_store.append(f"scrcpy: {get_scrcpy_path()}")
@@ -224,7 +224,7 @@ class SuiteDepuracaoApplication:
 
 
 def run_self_test() -> int:
-    """Executa uma verificação completa de integridade dos binários, configurações, ícones, Dashboard UI e System Tray."""
+    """Executa uma verificação completa de integridade dos binários, configurações, ícones, Dashboard UI Contextual v2.0 e System Tray."""
     for bin_path in (get_adb_path(), get_scrcpy_path(), get_gnirehtet_path()):
         if not bin_path.exists():
             print(f"[SELF-TEST FAIL] Binário ausente: {bin_path}", file=sys.stderr)
@@ -233,8 +233,28 @@ def run_self_test() -> int:
     app = SuiteDepuracaoApplication(start_minimized=False)
     assert get_icon_path().exists(), "Ícone não foi gerado em assets/icon.png"
     assert get_ico_path().exists(), "Ícone .ico não foi gerado em assets/icon.ico"
-    cmds = app.config_manager.get_commands()
-    assert len(cmds) >= 6, f"Esperados ao menos 6 presets em commands.json, encontrados {len(cmds)}"
+
+    # Valida as 5 pílulas superiores da v2.0
+    expected_pills = {"mirror_screen", "webcam_back", "webcam_front", "usb_internet", "__new_wifi__"}
+    assert set(app.main_window._pill_buttons.keys()) == expected_pills, (
+        f"Pílulas esperadas {expected_pills}, encontradas {set(app.main_window._pill_buttons.keys())}"
+    )
+
+    # Valida persistência de webcam_settings e geração de comandos v2.0
+    saved_devs = app.config_manager.get_saved_devices()
+    for dev_key, entry in saved_devs.items():
+        assert "webcam_settings" in entry, f"webcam_settings ausente para {dev_key}"
+        ws = entry["webcam_settings"]
+        for required_key in ("fps", "resolution", "orientation_mode", "mirrored", "mic_enabled", "torch_enabled"):
+            assert required_key in ws, f"Chave {required_key} ausente em webcam_settings de {dev_key}"
+
+    spec_back = app.config_manager.build_webcam_command_spec("0085813819", facing="back")
+    assert "--camera-facing=back" in spec_back.get("command", spec_back.get("primary_command", ""))
+
+    # Cicla pelos 4 modos contextuais na UI para validar renderização sem erros
+    for mode in ("webcam_back", "webcam_front", "usb_internet", "mirror_screen"):
+        app.main_window._on_quick_pill_clicked(mode)
+
     return app.run(self_test_seconds=2.0)
 
 

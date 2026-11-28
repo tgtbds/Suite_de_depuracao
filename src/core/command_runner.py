@@ -239,11 +239,84 @@ class CommandRunner:
                 ["taskkill", "/F", "/IM", image_name],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=4.0,
                 creationflags=CREATE_NO_WINDOW,
             )
         except Exception:
             pass
+
+    def is_gnirehtet_running(self) -> bool:
+        """Verifica se há uma instância gerenciada ou processo `gnirehtet.exe` ativo no Windows."""
+        with self._lock:
+            for grp in list(self._active_groups):
+                if grp.command_id == "usb_internet" or "gnirehtet" in grp.command_name.lower():
+                    if grp.primary_process is not None and grp.primary_process.poll() is None:
+                        return True
+        try:
+            res = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq gnirehtet.exe", "/NH"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3.0,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            return "gnirehtet.exe" in (res.stdout or "").lower()
+        except Exception:
+            return False
+
+    def start_usb_internet(self, device: AdbDevice) -> ManagedProcessGroup:
+        """Inicia o compartilhamento de Internet USB (`gnirehtet run <serial>`), encerrando instâncias anteriores."""
+        spec = {
+            "id": "usb_internet",
+            "name": "Internet USB",
+            "type": "gnirehtet",
+            "kill_existing": "gnirehtet.exe",
+            "command": '"{gnirehtet}" run {serial}',
+        }
+        return self.execute_command(spec, device)
+
+    def stop_usb_internet(self, device: AdbDevice | None = None) -> None:
+        """Desliga a Internet USB:
+        1. Encerra `gnirehtet.exe` no Windows (`taskkill /f /im gnirehtet.exe` + grupo gerenciado).
+        2. Envia o intent oficial `com.genymobile.gnirehtet.STOP` para encerrar o túnel VPN no Android.
+        3. Registra no log: `[Internet USB] Túnel encerrado e dispositivo desconectado da rede do PC.`
+        """
+        def _worker() -> None:
+            self.kill_existing_process_by_name("gnirehtet.exe")
+            if device is not None and device.serial and device.state == "device":
+                adb_exe = str(get_adb_path())
+                stop_cmd = [
+                    adb_exe,
+                    "-s",
+                    device.serial,
+                    "shell",
+                    "am",
+                    "start",
+                    "-a",
+                    "com.genymobile.gnirehtet.STOP",
+                    "-n",
+                    "com.genymobile.gnirehtet/.GnirehtetActivity",
+                ]
+                try:
+                    subprocess.run(
+                        stop_cmd,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=6.0,
+                        env=get_isolated_env(),
+                        creationflags=CREATE_NO_WINDOW,
+                    )
+                except Exception as exc:
+                    logger.debug("Aviso ao enviar intent STOP do gnirehtet: %s", exc)
+            self._emit_log("[Internet USB] Túnel encerrado e dispositivo desconectado da rede do PC.")
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def execute_command(
         self,

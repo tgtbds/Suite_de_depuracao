@@ -16,6 +16,21 @@ logger = logging.getLogger("SuiteDepuracao.ConfigManager")
 
 _MDNS_SERIAL_RE = re.compile(r"^adb-([A-Za-z0-9]+)-[A-Za-z0-9]+\._adb-tls-connect\._tcp$")
 
+DEFAULT_MIRROR_SETTINGS: dict[str, Any] = {
+    "turn_screen_off": False,
+    "keep_active": False,
+    "no_audio": False,
+}
+
+DEFAULT_WEBCAM_SETTINGS: dict[str, Any] = {
+    "fps": "30",
+    "resolution": "720p",
+    "orientation_mode": "horizontal",
+    "mirrored": True,
+    "mic_enabled": False,
+    "torch_enabled": False,
+}
+
 DEFAULT_DEVICES_CONFIG: dict[str, Any] = {
     "last_wifi_endpoint": "192.168.1.100:5555",
     "devices": {
@@ -25,6 +40,8 @@ DEFAULT_DEVICES_CONFIG: dict[str, Any] = {
             "hardware_serial": "0085813819",
             "known_serials": ["0085813819"],
             "last_wifi_endpoint": "",
+            "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+            "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
         },
         "ZF525NKQD2": {
             "friendly_name": "Moto Edge 60",
@@ -35,12 +52,14 @@ DEFAULT_DEVICES_CONFIG: dict[str, Any] = {
                 "adb-ZF525NKQD2-T5X5y0._adb-tls-connect._tcp",
             ],
             "last_wifi_endpoint": "",
+            "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+            "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
         },
     },
 }
 
 DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
-    "version": 1,
+    "version": 2,
     "commands": [
         {
             "id": "mirror_screen",
@@ -52,13 +71,13 @@ DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
             "id": "webcam_back_no_audio",
             "name": "Webcam — Traseira, sem áudio",
             "type": "single",
-            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --window-title="Webcam {device_name} (Traseira)"',
+            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --no-audio --window-title="Webcam {device_name} (Traseira)"',
         },
         {
             "id": "webcam_front_no_audio",
             "name": "Webcam — Frontal, sem áudio",
             "type": "single",
-            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1920x1080 --no-audio --window-title="Webcam {device_name} (Frontal)"',
+            "command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --no-audio --window-title="Webcam {device_name} (Frontal)"',
         },
         {
             "id": "webcam_back_mic",
@@ -66,7 +85,7 @@ DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
             "type": "composite",
             "background_command": '"{scrcpy}" -s {serial} --no-video --audio-source=mic',
             "delay_seconds": 2.0,
-            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1920x1080 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Traseira)"',
+            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=back --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Traseira)"',
             "terminate_background_on_primary_exit": True,
         },
         {
@@ -75,7 +94,7 @@ DEFAULT_COMMANDS_CONFIG: dict[str, Any] = {
             "type": "composite",
             "background_command": '"{scrcpy}" -s {serial} --no-video --audio-source=mic',
             "delay_seconds": 2.0,
-            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1920x1080 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Frontal)"',
+            "primary_command": '"{scrcpy}" -s {serial} --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --orientation=flip90 --video-codec=h265 --no-audio --window-title="Webcam {device_name} (Frontal)"',
             "terminate_background_on_primary_exit": True,
         },
         {
@@ -93,6 +112,58 @@ def extract_hardware_serial_from_mdns(serial: str) -> str:
     """Extrai o serial físico de um identificador mDNS `adb-<SERIAL>-<HASH>._adb-tls-connect._tcp`."""
     m = _MDNS_SERIAL_RE.match(serial.strip())
     return m.group(1) if m else ""
+
+
+def normalize_mirror_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Garante que todas as chaves de `mirror_settings` existam com tipos booleanos válidos."""
+    src = raw if isinstance(raw, dict) else {}
+    return {
+        "turn_screen_off": bool(src.get("turn_screen_off", DEFAULT_MIRROR_SETTINGS["turn_screen_off"])),
+        "keep_active": bool(src.get("keep_active", DEFAULT_MIRROR_SETTINGS["keep_active"])),
+        "no_audio": bool(src.get("no_audio", DEFAULT_MIRROR_SETTINGS["no_audio"])),
+    }
+
+
+def normalize_webcam_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Garante que todas as chaves de `webcam_settings` existam com valores válidos."""
+    src = raw if isinstance(raw, dict) else {}
+    fps = str(src.get("fps", DEFAULT_WEBCAM_SETTINGS["fps"])).strip()
+    if fps not in ("29.97", "30", "60"):
+        fps = "30"
+    res = str(src.get("resolution", DEFAULT_WEBCAM_SETTINGS["resolution"])).strip().lower()
+    if res not in ("720p", "1080p"):
+        res = "720p"
+    orient = str(src.get("orientation_mode", DEFAULT_WEBCAM_SETTINGS["orientation_mode"])).strip().lower()
+    if orient not in ("horizontal", "portrait", "retrato"):
+        orient = "horizontal"
+    elif orient == "retrato":
+        orient = "portrait"
+
+    return {
+        "fps": fps,
+        "resolution": res,
+        "orientation_mode": orient,
+        "mirrored": bool(src.get("mirrored", DEFAULT_WEBCAM_SETTINGS["mirrored"])),
+        "mic_enabled": bool(src.get("mic_enabled", DEFAULT_WEBCAM_SETTINGS["mic_enabled"])),
+        "torch_enabled": bool(src.get("torch_enabled", DEFAULT_WEBCAM_SETTINGS["torch_enabled"])),
+    }
+
+
+def compute_scrcpy_orientation_flag(orientation_mode: str, mirrored: bool) -> str:
+    """Mapeia (orientation_mode, mirrored) para a flag `--orientation` do scrcpy v5.0.1:
+    - Espelhada=True e Retrato -> --orientation=flip0
+    - Espelhada=True e Horizontal -> --orientation=flip90
+    - Espelhada=False e Retrato -> --orientation=0
+    - Espelhada=False e Horizontal -> --orientation=90
+    """
+    is_portrait = str(orientation_mode).strip().lower() in ("portrait", "retrato")
+    if mirrored and is_portrait:
+        return "--orientation=flip0"
+    if mirrored and not is_portrait:
+        return "--orientation=flip90"
+    if not mirrored and is_portrait:
+        return "--orientation=0"
+    return "--orientation=90"
 
 
 class ConfigManager:
@@ -140,12 +211,40 @@ class ConfigManager:
             logger.error("Erro ao ler %s: %s. Usando configuração padrão.", path, exc)
         return json.loads(json.dumps(default_payload))
 
+    def _ensure_device_settings_defaults(self) -> bool:
+        """Garante retrocompatibilidade preenchendo `webcam_settings` e `mirror_settings` em aparelhos antigos."""
+        changed = False
+        devices_map = self._devices_data.get("devices", {})
+        if not isinstance(devices_map, dict):
+            self._devices_data["devices"] = {}
+            return True
+
+        for _key, entry in devices_map.items():
+            if not isinstance(entry, dict):
+                continue
+            raw_webcam = entry.get("webcam_settings")
+            norm_webcam = normalize_webcam_settings(raw_webcam)
+            if raw_webcam != norm_webcam:
+                entry["webcam_settings"] = norm_webcam
+                changed = True
+
+            raw_mirror = entry.get("mirror_settings")
+            norm_mirror = normalize_mirror_settings(raw_mirror)
+            if raw_mirror != norm_mirror:
+                entry["mirror_settings"] = norm_mirror
+                changed = True
+
+        return changed
+
     def reload(self) -> None:
-        """Recarrega `devices.json` e `commands.json` do disco."""
+        """Recarrega `devices.json` e `commands.json` do disco, aplicando migração de `webcam_settings`."""
         with self._lock:
             self._devices_data = self._safe_read_json(self.devices_path, DEFAULT_DEVICES_CONFIG)
             if "devices" not in self._devices_data or not isinstance(self._devices_data["devices"], dict):
                 self._devices_data["devices"] = {}
+            if self._ensure_device_settings_defaults():
+                self.save_devices()
+
             self._commands_data = self._safe_read_json(self.commands_path, DEFAULT_COMMANDS_CONFIG)
             if "commands" not in self._commands_data or not isinstance(self._commands_data["commands"], list):
                 self._commands_data["commands"] = list(DEFAULT_COMMANDS_CONFIG["commands"])
@@ -191,7 +290,10 @@ class ConfigManager:
             if isinstance(devices_map, dict):
                 for key, entry in devices_map.items():
                     if isinstance(entry, dict):
-                        result[str(key)] = dict(entry)
+                        copy_entry = dict(entry)
+                        copy_entry["webcam_settings"] = normalize_webcam_settings(entry.get("webcam_settings"))
+                        copy_entry["mirror_settings"] = normalize_mirror_settings(entry.get("mirror_settings"))
+                        result[str(key)] = copy_entry
             return result
 
     def get_saved_wifi_endpoints(self) -> list[str]:
@@ -207,6 +309,30 @@ class ConfigManager:
                     if ep and ep not in endpoints:
                         endpoints.append(ep)
             return endpoints
+
+    def _find_device_key_by_identifier(self, identifier: str | AdbDevice) -> str | None:
+        """Localiza a chave de um dispositivo em `devices.json` por chave, hardware_serial, serial ou mDNS."""
+        if isinstance(identifier, AdbDevice):
+            return self._find_device_key(identifier)
+
+        ident = str(identifier).strip()
+        if not ident:
+            return None
+        devices_map: dict[str, dict[str, Any]] = self._devices_data.get("devices", {})
+        if ident in devices_map:
+            return ident
+        mdns_hw = extract_hardware_serial_from_mdns(ident)
+        if mdns_hw and mdns_hw in devices_map:
+            return mdns_hw
+        for key, entry in devices_map.items():
+            if not isinstance(entry, dict):
+                continue
+            known = entry.get("known_serials", [])
+            hw = entry.get("hardware_serial", "")
+            last_ep = entry.get("last_wifi_endpoint", "")
+            if ident in (hw, last_ep) or ident in known or (mdns_hw and mdns_hw == hw):
+                return key
+        return None
 
     def _find_device_key(self, device: AdbDevice) -> str | None:
         """Localiza a chave de um dispositivo em `devices.json` por hardware_serial, serial ou mDNS."""
@@ -235,6 +361,194 @@ class ConfigManager:
                     return key
         return None
 
+    def get_device_webcam_settings(self, device_or_key: str | AdbDevice) -> dict[str, Any]:
+        """Retorna o dicionário `webcam_settings` salvo para o aparelho (ou os padrões da v2.0)."""
+        with self._lock:
+            key = self._find_device_key_by_identifier(device_or_key)
+            devices_map: dict[str, dict[str, Any]] = self._devices_data.get("devices", {})
+            entry = devices_map.get(key) if key else None
+            if isinstance(entry, dict):
+                return normalize_webcam_settings(entry.get("webcam_settings"))
+            return dict(DEFAULT_WEBCAM_SETTINGS)
+
+    def update_device_webcam_settings(
+        self,
+        device_or_key: str | AdbDevice,
+        updates: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atualiza e salva imediatamente `webcam_settings` para o aparelho especificado em `devices.json`."""
+        with self._lock:
+            devices_map: dict[str, dict[str, Any]] = self._devices_data.setdefault("devices", {})
+            key = self._find_device_key_by_identifier(device_or_key)
+            if key is None:
+                if isinstance(device_or_key, AdbDevice):
+                    key = device_or_key.hardware_serial or extract_hardware_serial_from_mdns(device_or_key.serial) or device_or_key.serial
+                    devices_map[key] = {
+                        "friendly_name": device_or_key.display_name,
+                        "model": device_or_key.model,
+                        "hardware_serial": key,
+                        "known_serials": [device_or_key.serial],
+                        "last_wifi_endpoint": device_or_key.last_wifi_endpoint,
+                        "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+                        "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
+                    }
+                else:
+                    key = str(device_or_key).strip()
+                    devices_map[key] = {
+                        "friendly_name": key,
+                        "model": "",
+                        "hardware_serial": key,
+                        "known_serials": [key],
+                        "last_wifi_endpoint": "",
+                        "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+                        "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
+                    }
+
+            entry = devices_map[key]
+            merged = dict(normalize_webcam_settings(entry.get("webcam_settings")))
+            merged.update(updates)
+            normalized = normalize_webcam_settings(merged)
+            entry["webcam_settings"] = normalized
+            self.save_devices()
+            return normalized
+
+    def get_device_mirror_settings(self, device_or_key: str | AdbDevice) -> dict[str, Any]:
+        """Retorna o dicionário `mirror_settings` salvo para o aparelho."""
+        with self._lock:
+            key = self._find_device_key_by_identifier(device_or_key)
+            devices_map: dict[str, dict[str, Any]] = self._devices_data.get("devices", {})
+            entry = devices_map.get(key) if key else None
+            if isinstance(entry, dict):
+                return normalize_mirror_settings(entry.get("mirror_settings"))
+            return dict(DEFAULT_MIRROR_SETTINGS)
+
+    def update_device_mirror_settings(
+        self,
+        device_or_key: str | AdbDevice,
+        updates: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atualiza e salva imediatamente `mirror_settings` para o aparelho especificado em `devices.json`."""
+        with self._lock:
+            devices_map: dict[str, dict[str, Any]] = self._devices_data.setdefault("devices", {})
+            key = self._find_device_key_by_identifier(device_or_key)
+            if key is None:
+                if isinstance(device_or_key, AdbDevice):
+                    key = device_or_key.hardware_serial or extract_hardware_serial_from_mdns(device_or_key.serial) or device_or_key.serial
+                    devices_map[key] = {
+                        "friendly_name": device_or_key.display_name,
+                        "model": device_or_key.model,
+                        "hardware_serial": key,
+                        "known_serials": [device_or_key.serial],
+                        "last_wifi_endpoint": device_or_key.last_wifi_endpoint,
+                        "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+                        "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
+                    }
+                else:
+                    key = str(device_or_key).strip()
+                    devices_map[key] = {
+                        "friendly_name": key,
+                        "model": "",
+                        "hardware_serial": key,
+                        "known_serials": [key],
+                        "last_wifi_endpoint": "",
+                        "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+                        "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
+                    }
+
+            entry = devices_map[key]
+            merged = dict(normalize_mirror_settings(entry.get("mirror_settings")))
+            merged.update(updates)
+            normalized = normalize_mirror_settings(merged)
+            entry["mirror_settings"] = normalized
+            self.save_devices()
+            return normalized
+
+    def build_mirror_command_spec(self, device_or_key: str | AdbDevice) -> dict[str, Any]:
+        """Gera a especificação de comando (`command_spec`) de Espelhamento de Tela conforme as flags persistidas."""
+        settings = self.get_device_mirror_settings(device_or_key)
+        flags: list[str] = []
+        if settings.get("turn_screen_off"):
+            flags.append("--turn-screen-off")
+        if settings.get("keep_active"):
+            flags.append("--keep-active")
+        if settings.get("no_audio"):
+            flags.append("--no-audio")
+
+        flags_str = (" " + " ".join(flags)) if flags else ""
+        return {
+            "id": "mirror_screen",
+            "name": "Espelhar Tela",
+            "type": "single",
+            "command": f'"{{scrcpy}}" -s {{serial}}{flags_str}',
+            "flags_preview": f"scrcpy -s <serial>{flags_str}",
+        }
+
+    def build_webcam_command_spec(
+        self,
+        device_or_key: str | AdbDevice,
+        facing: str = "back",
+    ) -> dict[str, Any]:
+        """Gera a especificação de comando (`single` ou `composite`) para Webcam Traseira ou Frontal
+        respeitando `webcam_settings` salvo em `devices.json`.
+        """
+        is_back = str(facing).strip().lower() != "front"
+        facing_flag = "back" if is_back else "front"
+        facing_label = "Traseira" if is_back else "Frontal"
+
+        settings = self.get_device_webcam_settings(device_or_key)
+        fps = settings.get("fps", "30")
+        res = settings.get("resolution", "720p")
+        camera_size = "1920x1080" if res == "1080p" else "1280x720"
+        orient_flag = compute_scrcpy_orientation_flag(
+            settings.get("orientation_mode", "horizontal"),
+            bool(settings.get("mirrored", True)),
+        )
+        mic_enabled = bool(settings.get("mic_enabled", False))
+        torch_enabled = bool(settings.get("torch_enabled", False)) and is_back
+
+        flags = [
+            "--video-source=camera",
+            f"--camera-facing={facing_flag}",
+            f"--camera-size={camera_size}",
+            f"--camera-fps={fps}",
+            orient_flag,
+        ]
+        if torch_enabled:
+            flags.append("--camera-torch")
+        if mic_enabled:
+            flags.append("--video-codec=h265")
+        flags.append("--no-audio")
+
+        flags_joined = " ".join(flags)
+        window_title = f'Webcam {{device_name}} ({facing_label})'
+        video_cmd = f'"{{scrcpy}}" -s {{serial}} {flags_joined} --window-title="{window_title}"'
+
+        if mic_enabled:
+            bg_cmd = '"{scrcpy}" -s {serial} --no-video --audio-source=mic'
+            preview = (
+                f"[1] scrcpy -s <serial> --no-video --audio-source=mic\n"
+                f"[2] scrcpy -s <serial> {flags_joined}"
+            )
+            return {
+                "id": f"webcam_{facing_flag}_configured",
+                "name": f"Webcam {facing_label} (com Microfone)",
+                "type": "composite",
+                "background_command": bg_cmd,
+                "delay_seconds": 2.0,
+                "primary_command": video_cmd,
+                "terminate_background_on_primary_exit": True,
+                "flags_preview": preview,
+            }
+
+        preview = f"scrcpy -s <serial> {flags_joined}"
+        return {
+            "id": f"webcam_{facing_flag}_configured",
+            "name": f"Webcam {facing_label}",
+            "type": "single",
+            "command": video_cmd,
+            "flags_preview": preview,
+        }
+
     def sync_detected_device(self, device: AdbDevice) -> None:
         """Associa um `AdbDevice` ao cadastro em `devices.json` e persiste `last_wifi_endpoint` se aplicável."""
         with self._lock:
@@ -256,6 +570,8 @@ class ConfigManager:
                         "hardware_serial": device.hardware_serial or key,
                         "known_serials": [device.serial],
                         "last_wifi_endpoint": device.serial if is_ip_port_endpoint(device.serial) else "",
+                        "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+                        "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
                     }
                     changed = True
 
@@ -285,6 +601,13 @@ class ConfigManager:
                         self._devices_data["last_wifi_endpoint"] = device.serial
                         changed = True
 
+                if "webcam_settings" not in entry:
+                    entry["webcam_settings"] = dict(DEFAULT_WEBCAM_SETTINGS)
+                    changed = True
+                if "mirror_settings" not in entry:
+                    entry["mirror_settings"] = dict(DEFAULT_MIRROR_SETTINGS)
+                    changed = True
+
                 device.last_wifi_endpoint = str(entry.get("last_wifi_endpoint", "")).strip()
 
             if changed:
@@ -308,6 +631,8 @@ class ConfigManager:
                     "hardware_serial": device.hardware_serial or mdns_hw or key,
                     "known_serials": [device.serial],
                     "last_wifi_endpoint": device.serial if is_ip_port_endpoint(device.serial) else "",
+                    "mirror_settings": dict(DEFAULT_MIRROR_SETTINGS),
+                    "webcam_settings": dict(DEFAULT_WEBCAM_SETTINGS),
                 }
                 devices_map[key] = entry
             else:
@@ -318,6 +643,10 @@ class ConfigManager:
                 if device.serial not in known:
                     known.append(device.serial)
                     entry["known_serials"] = known
+                if "webcam_settings" not in entry:
+                    entry["webcam_settings"] = dict(DEFAULT_WEBCAM_SETTINGS)
+                if "mirror_settings" not in entry:
+                    entry["mirror_settings"] = dict(DEFAULT_MIRROR_SETTINGS)
 
             device.friendly_name = clean_name
             self.save_devices()

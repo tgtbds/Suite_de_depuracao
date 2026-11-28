@@ -1,7 +1,7 @@
-﻿; Script Inno Setup 6 para Suite de Depuração v1.5.0
+﻿; Script Inno Setup 6 para Suite de Depuração v2.0.0
 
 #define MyAppName "Suite de Depuração"
-#define MyAppVersion "1.5.0"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "Suite de Depuração Android"
 #define MyAppExeName "SuiteDepuracao.exe"
 
@@ -25,7 +25,7 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
-CloseApplications=yes
+CloseApplications=force
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -38,7 +38,7 @@ Name: "autostart"; Description: "Iniciar automaticamente com o Windows minimizad
 Source: "..\dist\SuiteDepuracao\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Comment: "Painel e System Tray para Depuração Android (ADB, scrcpy, gnirehtet)"
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Comment: "Painel Contextual e System Tray para Depuração Android (ADB, scrcpy, gnirehtet)"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Tasks: desktopicon
 
 [Registry]
@@ -46,3 +46,16 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Executar {#MyAppName} agora"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  { Encerra processos auxiliares (SuiteDepuracao.exe, adb.exe, scrcpy.exe e gnirehtet.exe) antes de copiar os arquivos para evitar erro de arquivo bloqueado }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM SuiteDepuracao.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM scrcpy.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM gnirehtet.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM adb.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
