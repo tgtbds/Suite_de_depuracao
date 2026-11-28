@@ -1,4 +1,4 @@
-"""Ponto de entrada da Suite de Depuração: inicializa Tray, UI loop e monitoramento ADB."""
+"""Ponto de entrada da Suite de Depuração: inicializa Janela Principal (Dashboard), Tray e monitoramento ADB."""
 
 from __future__ import annotations
 
@@ -20,30 +20,38 @@ from src.core.adb_manager import AdbDevice, AdbManager
 from src.core.command_runner import CommandRunner
 from src.core.config_manager import ConfigManager
 from src.core.paths import (
+    ensure_user_data_seeded,
     get_adb_path,
     get_commands_config_path,
     get_devices_config_path,
     get_gnirehtet_path,
+    get_ico_path,
     get_icon_path,
     get_scrcpy_path,
+    get_user_data_dir,
 )
 from src.ui.device_dialog import DeviceDialog
+from src.ui.icon_generator import ensure_all_icons
 from src.ui.log_window import LogStore, LogWindow
+from src.ui.main_window import MainDashboardWindow
 from src.ui.tray_app import TrayApp, load_or_create_tray_icon
 from src.ui.wifi_dialog import WifiDialog
 
 
 class SuiteDepuracaoApplication:
-    """Coordena o ciclo de vida entre a thread principal de UI (CustomTkinter) e o System Tray (pystray)."""
+    """Coordena o ciclo de vida entre o Dashboard Principal (CustomTkinter) e o System Tray (pystray)."""
 
-    def __init__(self) -> None:
+    def __init__(self, start_minimized: bool = False) -> None:
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
+
+        self.start_minimized = start_minimized
+        ensure_user_data_seeded()
+        ensure_all_icons()
 
         self.log_store = LogStore()
         self._setup_logging()
 
-        # Garante que o ícone exista em assets/icon.png
         load_or_create_tray_icon()
 
         self.config_manager = ConfigManager()
@@ -58,12 +66,27 @@ class SuiteDepuracaoApplication:
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
         self._quitting = False
         self.root = ctk.CTk()
-        self.root.title("Suite de Depuração")
-        self.root.withdraw()  # Janela raiz oculta (aplicação residente na bandeja)
 
         self._wifi_dialog: WifiDialog | None = None
         self._device_dialog: DeviceDialog | None = None
         self._log_window: LogWindow | None = None
+
+        self.main_window = MainDashboardWindow(
+            root=self.root,
+            config_manager=self.config_manager,
+            adb_manager=self.adb_manager,
+            command_runner=self.command_runner,
+            log_store=self.log_store,
+            open_device_dialog_cb=self.open_device_dialog,
+            on_refresh_requested_cb=self._trigger_async_refresh,
+            on_minimize_to_tray_cb=lambda: self.log_store.append(
+                "[UI] Janela principal minimizada para a Bandeja do Sistema."
+            ),
+            on_exit_requested_cb=self._on_exit_from_window,
+        )
+
+        if self.start_minimized:
+            self.root.withdraw()
 
         self.tray_app = TrayApp(
             config_manager=self.config_manager,
@@ -74,6 +97,8 @@ class SuiteDepuracaoApplication:
             open_device_dialog_cb=self.open_device_dialog,
             open_log_window_cb=self.open_log_window,
             on_exit_cb=self._schedule_quit,
+            open_main_window_cb=self.open_main_window,
+            on_devices_updated_cb=self.main_window.update_devices,
             log_callback=self.log_store.append,
             poll_interval_seconds=3.0,
         )
@@ -83,12 +108,19 @@ class SuiteDepuracaoApplication:
             level=logging.INFO,
             format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         )
-        self.log_store.append("Inicializando Suite de Depuração...")
+        self.log_store.append("Inicializando Suite de Depuração v1.5.0...")
+        self.log_store.append(f"Diretório de Dados (%APPDATA%): {get_user_data_dir()}")
         self.log_store.append(f"ADB: {get_adb_path()}")
         self.log_store.append(f"scrcpy: {get_scrcpy_path()}")
         self.log_store.append(f"gnirehtet: {get_gnirehtet_path()}")
         self.log_store.append(f"Config devices: {get_devices_config_path()}")
         self.log_store.append(f"Config commands: {get_commands_config_path()}")
+
+    def _trigger_async_refresh(self) -> None:
+        self.tray_app._async_refresh()
+
+    def _on_exit_from_window(self) -> None:
+        self.tray_app.stop()
 
     def dispatch_to_ui(self, callback: Callable[[], None]) -> None:
         """Agenda uma função para ser executada na thread principal do Tkinter."""
@@ -113,7 +145,12 @@ class SuiteDepuracaoApplication:
         except Exception:
             pass
 
+    def open_main_window(self) -> None:
+        """Exibe e foca o painel principal ao clicar no ícone da bandeja."""
+        self.main_window.show_and_focus()
+
     def open_wifi_dialog(self, initial_tab: str = "connect") -> None:
+        """Abre a aba Conexão Wi-Fi da janela principal ou o diálogo modal auxiliar."""
         if self._wifi_dialog is not None and self._wifi_dialog.winfo_exists():
             self._wifi_dialog.tabview.set(
                 "Parear Novo Aparelho (Android 11+)"
@@ -136,11 +173,15 @@ class SuiteDepuracaoApplication:
         if self._device_dialog is not None and self._device_dialog.winfo_exists():
             self._device_dialog.destroy()
 
+        def _after_saved(_dev: AdbDevice) -> None:
+            self.tray_app.refresh_devices(force_menu_update=True)
+            self.main_window.update_devices(self.tray_app._devices, force=True)
+
         self._device_dialog = DeviceDialog(
             master=self.root,
             device=device,
             config_manager=self.config_manager,
-            on_saved=lambda _dev: self.tray_app.refresh_devices(force_menu_update=True),
+            on_saved=_after_saved,
         )
 
     def open_log_window(self) -> None:
@@ -167,8 +208,9 @@ class SuiteDepuracaoApplication:
             pass
 
     def run(self, self_test_seconds: float | None = None) -> int:
-        """Inicia o Tray e o loop de eventos da interface gráfica."""
+        """Inicia o Tray, sincroniza a visualização inicial do Dashboard e roda o loop de eventos."""
         self.tray_app.start_in_background()
+        self.main_window.update_devices(self.tray_app._devices, force=True)
         self.root.after(80, self._poll_ui_queue)
 
         if self_test_seconds is not None and self_test_seconds > 0:
@@ -182,31 +224,37 @@ class SuiteDepuracaoApplication:
 
 
 def run_self_test() -> int:
-    """Executa uma verificação completa de integridade dos binários, configurações, UI e System Tray."""
+    """Executa uma verificação completa de integridade dos binários, configurações, ícones, Dashboard UI e System Tray."""
     for bin_path in (get_adb_path(), get_scrcpy_path(), get_gnirehtet_path()):
         if not bin_path.exists():
             print(f"[SELF-TEST FAIL] Binário ausente: {bin_path}", file=sys.stderr)
             return 1
 
-    app = SuiteDepuracaoApplication()
+    app = SuiteDepuracaoApplication(start_minimized=False)
     assert get_icon_path().exists(), "Ícone não foi gerado em assets/icon.png"
+    assert get_ico_path().exists(), "Ícone .ico não foi gerado em assets/icon.ico"
     cmds = app.config_manager.get_commands()
     assert len(cmds) >= 6, f"Esperados ao menos 6 presets em commands.json, encontrados {len(cmds)}"
     return app.run(self_test_seconds=2.0)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Suite de Depuração Android (System Tray)")
+    parser = argparse.ArgumentParser(description="Suite de Depuração Android (Dashboard + System Tray)")
+    parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Inicia a aplicação oculta diretamente na bandeja do sistema (usado no autostart do Windows).",
+    )
     parser.add_argument(
         "--self-test",
         action="store_true",
-        help="Inicia a aplicação na bandeja por 2 segundos, valida módulos e encerra com código 0.",
+        help="Inicia a aplicação por 2 segundos, valida módulos/UI/Tray e encerra com código 0.",
     )
     args, _unknown = parser.parse_known_args()
     if args.self_test:
         return run_self_test()
 
-    app = SuiteDepuracaoApplication()
+    app = SuiteDepuracaoApplication(start_minimized=bool(args.minimized))
     return app.run()
 
 
