@@ -1,0 +1,24 @@
+{
+  "last_wifi_endpoint": "192.168.1.100:5555",
+  "devices": {
+    "0085813819": {
+      "friendly_name": "Moto G34",
+      "model": "moto g34 5G",
+      "hardware_serial": "0085813819",
+      "known_serials": [
+        "0085813819"
+      ],
+      "last_wifi_endpoint": ""
+    },
+    "ZF525NKQD2": {
+      "friendly_name": "Moto Edge 60",
+      "model": "Motorola Edge 60",
+      "hardware_serial": "ZF525NKQD2",
+      "known_serials": [
+        "ZF525NKQD2",
+        "adb-ZF525NKQD2-T5X5y0._adb-tls-connect._tcp"
+      ],
+      "last_wifi_endpoint": ""
+    }
+  }
+}
