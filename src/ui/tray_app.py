@@ -204,6 +204,36 @@ class TrayApp:
 
         return _action
 
+    def _make_dynamic_mirror_action(self, device: AdbDevice) -> Callable[[Any, Any], None]:
+        def _action(_icon: Any = None, _item: Any = None) -> None:
+            spec = self.config_manager.build_mirror_command_spec(device)
+            self._emit_log(f"[Menu] Executando '{spec.get('name')}' em {device.display_name} ({device.serial})")
+            self.command_runner.execute_command(spec, device)
+
+        return _action
+
+    def _make_dynamic_webcam_action(self, device: AdbDevice, facing: str) -> Callable[[Any, Any], None]:
+        def _action(_icon: Any = None, _item: Any = None) -> None:
+            spec = self.config_manager.build_webcam_command_spec(device, facing=facing)
+            self._emit_log(f"[Menu] Executando '{spec.get('name')}' em {device.display_name} ({device.serial})")
+            self.command_runner.execute_command(spec, device)
+
+        return _action
+
+    def _make_start_usb_internet_action(self, device: AdbDevice) -> Callable[[Any, Any], None]:
+        def _action(_icon: Any = None, _item: Any = None) -> None:
+            self._emit_log(f"[Menu] Ligando Internet USB em {device.display_name} ({device.serial})")
+            self.command_runner.start_usb_internet(device)
+
+        return _action
+
+    def _make_stop_usb_internet_action(self, device: AdbDevice) -> Callable[[Any, Any], None]:
+        def _action(_icon: Any = None, _item: Any = None) -> None:
+            self._emit_log(f"[Menu] Desligando Internet USB em {device.display_name} ({device.serial})")
+            self.command_runner.stop_usb_internet(device)
+
+        return _action
+
     def _build_device_submenu(
         self,
         device: AdbDevice,
@@ -221,13 +251,32 @@ class TrayApp:
                 TrayItem("Atualizar Estado", lambda _i, _m: self._async_refresh()),
             )
 
-        items: list[Any] = []
-        for cmd in commands:
-            cmd_name = str(cmd.get("name", cmd.get("id", "Comando")))
-            items.append(TrayItem(cmd_name, self._make_command_action(cmd, device)))
+        items: list[Any] = [
+            TrayItem("Espelhar Tela", self._make_dynamic_mirror_action(device)),
+            TrayItem("Webcam Traseira", self._make_dynamic_webcam_action(device, "back")),
+            TrayItem("Webcam Frontal", self._make_dynamic_webcam_action(device, "front")),
+            TrayMenu.SEPARATOR,
+            TrayItem("Ligar Internet USB", self._make_start_usb_internet_action(device)),
+            TrayItem("Desligar Internet USB", self._make_stop_usb_internet_action(device)),
+        ]
 
-        if items:
+        # Inclui comandos personalizados adicionais que o usuário tenha adicionado ao commands.json
+        builtin_ids = {
+            "mirror_screen",
+            "webcam_back_no_audio",
+            "webcam_front_no_audio",
+            "webcam_back_mic",
+            "webcam_front_mic",
+            "usb_internet",
+        }
+        custom_cmds = [c for c in commands if str(c.get("id", "")) not in builtin_ids]
+        if custom_cmds:
             items.append(TrayMenu.SEPARATOR)
+            for cmd in custom_cmds:
+                cmd_name = str(cmd.get("name", cmd.get("id", "Comando")))
+                items.append(TrayItem(cmd_name, self._make_command_action(cmd, device)))
+
+        items.append(TrayMenu.SEPARATOR)
 
         if device.is_wifi:
             items.append(TrayItem("Desconectar Wi-Fi", self._make_disconnect_wifi_action(device)))

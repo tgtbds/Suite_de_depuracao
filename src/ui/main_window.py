@@ -1,4 +1,4 @@
-"""Janela Principal Unificada (Dashboard CustomTkinter) integrada ao System Tray."""
+"""Janela Principal Unificada v2.0 (Dashboard CustomTkinter Contextual) integrada ao System Tray."""
 
 from __future__ import annotations
 
@@ -33,12 +33,14 @@ CONNECT_PILL_HOVER = "#8AB4F8"
 CONNECT_PILL_TEXT = "#0B192C"
 STATUS_GREEN = "#22C55E"
 STATUS_OFFLINE = "#64748B"
+DANGER_RED = "#991B1B"
+DANGER_RED_HOVER = "#B91C1C"
 TEXT_PRIMARY = "#F1F5F9"
 TEXT_MUTED = "#94A3B8"
 
 
 class MainDashboardWindow:
-    """Controla a janela principal `ctk.CTk` com abas Dispositivos, Conexão Wi-Fi e Ferramentas & Logs."""
+    """Controla a janela principal `ctk.CTk` com abas Dispositivos (Modos Contextuais v2.0), Conexão Wi-Fi e Ferramentas & Logs."""
 
     def __init__(
         self,
@@ -68,6 +70,9 @@ class MainDashboardWindow:
         self._connected_devices: list[AdbDevice] = []
         self._selected_device_key: str | None = None
         self._active_tab: str = "devices"
+        # Modos contextuais da aba Dispositivos: 'mirror_screen', 'webcam_back', 'webcam_front', 'usb_internet'
+        self._selected_context_mode: str = "mirror_screen"
+        self._pill_buttons: dict[str, ctk.CTkButton] = {}
         self._last_render_signature: Any = None
         self._pending_log_lines: list[str] = []
         self._pending_log_lock = threading.Lock()
@@ -79,9 +84,9 @@ class MainDashboardWindow:
         self.log_store.add_listener(self._on_new_log_threadsafe)
 
     def _configure_root_window(self) -> None:
-        self.root.title("Suite de Depuração")
-        self.root.geometry("1120x720")
-        self.root.minsize(960, 620)
+        self.root.title("Suite de Depuração v2.0")
+        self.root.geometry("1150x740")
+        self.root.minsize(980, 640)
         self.root.configure(fg_color=BG_MAIN)
 
         ico_path = get_ico_path()
@@ -245,7 +250,7 @@ class MainDashboardWindow:
         self.switch_tab("devices")
 
     # =========================================================================
-    # ABA 1: DISPOSITIVOS (Inspirado no Smart Connect das imagens de referência)
+    # ABA 1: DISPOSITIVOS (v2.0 — Interface Contextual acionada pelas 5 Pílulas)
     # =========================================================================
     def _build_devices_page(self) -> None:
         self.page_devices.grid_columnconfigure(0, weight=0, minsize=310)
@@ -253,13 +258,13 @@ class MainDashboardWindow:
         self.page_devices.grid_rowconfigure(0, weight=1)
 
         # Coluna Esquerda: Lista de Cards dos Aparelhos Cadastrados e Detectados + Botão "+"
-        left_Wrapper = ctk.CTkFrame(self.page_devices, fg_color="transparent")
-        left_Wrapper.grid(row=0, column=0, sticky="nsew", padx=(18, 8), pady=16)
-        left_Wrapper.grid_columnconfigure(0, weight=1)
-        left_Wrapper.grid_rowconfigure(0, weight=1)
+        left_wrapper = ctk.CTkFrame(self.page_devices, fg_color="transparent")
+        left_wrapper.grid(row=0, column=0, sticky="nsew", padx=(18, 8), pady=16)
+        left_wrapper.grid_columnconfigure(0, weight=1)
+        left_wrapper.grid_rowconfigure(0, weight=1)
 
         self.sidebar_scroll = ctk.CTkScrollableFrame(
-            left_Wrapper,
+            left_wrapper,
             width=285,
             fg_color="transparent",
             corner_radius=12,
@@ -267,25 +272,25 @@ class MainDashboardWindow:
         self.sidebar_scroll.grid(row=0, column=0, sticky="nsew")
         self.sidebar_scroll.grid_columnconfigure(0, weight=1)
 
-        # Painel Direito: Barra de Pílulas Superiores + Workspace de Cards de Ações do Dispositivo
+        # Painel Direito: Barra de 5 Pílulas Superiores + Painel Contextual do Modo Selecionado
         right_panel = ctk.CTkFrame(self.page_devices, fg_color="transparent")
         right_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 18), pady=16)
         right_panel.grid_columnconfigure(0, weight=1)
         right_panel.grid_rowconfigure(2, weight=1)
 
-        # Barra Superior de Ações Rápidas (Pills) - igual à referência
+        # Barra Superior com apenas as 5 Pílulas Principais (sem "Webcam + Mic")
         self.pills_frame = ctk.CTkFrame(right_panel, fg_color="transparent")
         self.pills_frame.grid(row=0, column=0, sticky="ew", pady=(0, 10))
 
         pills_spec = [
             ("Espelhar Tela", "screen", "mirror_screen"),
-            ("Webcam Traseira", "camera", "webcam_back_no_audio"),
-            ("Webcam Frontal", "camera", "webcam_front_no_audio"),
-            ("Webcam + Mic", "mic", "webcam_back_mic"),
+            ("Webcam Traseira", "camera", "webcam_back"),
+            ("Webcam Frontal", "camera", "webcam_front"),
             ("Internet USB", "usb", "usb_internet"),
             ("+ Novo Wi-Fi", "wifi", "__new_wifi__"),
         ]
-        for idx, (label, icon_name, action_id) in enumerate(pills_spec):
+        self._pill_buttons.clear()
+        for idx, (label, icon_name, mode_id) in enumerate(pills_spec):
             self.pills_frame.grid_columnconfigure(idx, weight=1)
             btn = ctk.CTkButton(
                 self.pills_frame,
@@ -300,23 +305,42 @@ class MainDashboardWindow:
                 border_color=BORDER_SUBTLE,
                 text_color=TEXT_PRIMARY,
                 font=ctk.CTkFont(size=12, weight="bold"),
-                command=lambda aid=action_id: self._on_quick_pill_clicked(aid),
+                command=lambda mid=mode_id: self._on_quick_pill_clicked(mid),
             )
             btn.grid(row=0, column=idx, sticky="ew", padx=4)
+            self._pill_buttons[mode_id] = btn
+
+        self._update_pill_selection_styles()
 
         # Linha divisória sutil abaixo das pílulas
         divider = ctk.CTkFrame(right_panel, height=1, fg_color=BORDER_SUBTLE)
         divider.grid(row=1, column=0, sticky="ew", pady=(2, 12))
 
-        # Área principal rolável com os Cards de Ações e Todos os Aparelhos
+        # Área principal rolável com o Cabeçalho do Dispositivo + Painel Contextual de 2 Colunas
         self.workspace_scroll = ctk.CTkScrollableFrame(
             right_panel,
             fg_color="transparent",
             corner_radius=12,
         )
         self.workspace_scroll.grid(row=2, column=0, sticky="nsew")
-        self.workspace_scroll.grid_columnconfigure(0, weight=1)
-        self.workspace_scroll.grid_columnconfigure(1, weight=1)
+        self.workspace_scroll.grid_columnconfigure(0, weight=3)
+        self.workspace_scroll.grid_columnconfigure(1, weight=2)
+
+    def _update_pill_selection_styles(self) -> None:
+        """Destaca visualmente a pílula do modo contextual ativo."""
+        for mode_id, btn in self._pill_buttons.items():
+            if mode_id == self._selected_context_mode:
+                btn.configure(
+                    fg_color=ACCENT_BLUE,
+                    hover_color=ACCENT_BLUE_HOVER,
+                    border_color=BORDER_ACTIVE,
+                )
+            else:
+                btn.configure(
+                    fg_color=BG_PILL,
+                    hover_color=BG_PILL_HOVER,
+                    border_color=BORDER_SUBTLE,
+                )
 
     def _collect_all_device_records(self) -> list[dict[str, Any]]:
         """Combina todos os aparelhos salvos em `devices.json` com os detectados ao vivo em `adb devices -l`."""
@@ -371,11 +395,9 @@ class MainDashboardWindow:
                     rec["last_wifi_endpoint"] = dev.last_wifi_endpoint
 
         records = list(records_by_key.values())
-        # Garante um dispositivo selecionado válido
         if records:
             valid_keys = {r["key"] for r in records}
             if self._selected_device_key not in valid_keys:
-                # Prioriza primeiro online, senão o primeiro da lista
                 online_first = next((r["key"] for r in records if r["online_devices"]), records[0]["key"])
                 self._selected_device_key = online_first
         else:
@@ -384,10 +406,9 @@ class MainDashboardWindow:
         return records
 
     def _get_active_device_for_record(self, record: dict[str, Any]) -> AdbDevice:
-        """Retorna o `AdbDevice` online principal do registro (ou um objeto offline representativo para renomear/conectar)."""
+        """Retorna o `AdbDevice` online principal do registro (ou um objeto offline representativo)."""
         online_list: list[AdbDevice] = record.get("online_devices", [])
         if online_list:
-            # Prefere autorizado
             for d in online_list:
                 if d.is_authorized:
                     return d
@@ -406,10 +427,10 @@ class MainDashboardWindow:
 
     def _render_devices_view(self, force: bool = False) -> None:
         records = self._collect_all_device_records()
-        commands = self.config_manager.get_commands()
 
         sig = (
             self._selected_device_key,
+            self._selected_context_mode,
             tuple(
                 (
                     r["key"],
@@ -420,11 +441,12 @@ class MainDashboardWindow:
                 )
                 for r in records
             ),
-            tuple((c.get("id"), c.get("name"), c.get("command"), c.get("primary_command")) for c in commands),
         )
         if not force and sig == self._last_render_signature:
             return
         self._last_render_signature = sig
+
+        self._update_pill_selection_styles()
 
         # Atualiza contador no cabeçalho
         connected_count = sum(1 for d in self._connected_devices if d.is_authorized)
@@ -438,7 +460,7 @@ class MainDashboardWindow:
         for child in self.workspace_scroll.winfo_children():
             child.destroy()
 
-        # Renderiza Cards na Coluna Lateral Esquerda (estilo Smart Connect da imagem 1/3)
+        # Renderiza Cards na Coluna Lateral Esquerda
         for idx, rec in enumerate(records):
             self._create_sidebar_device_card(self.sidebar_scroll, rec, row_idx=idx)
 
@@ -457,10 +479,10 @@ class MainDashboardWindow:
         )
         plus_btn.grid(row=len(records), column=0, pady=(10, 16))
 
-        # Renderiza o Painel Direito com o card expandido do dispositivo selecionado e os cards de funcionalidades
+        # Renderiza o Painel Direito com o cabeçalho do aparelho selecionado + Painel Contextual Ativo
         selected_rec = next((r for r in records if r["key"] == self._selected_device_key), None)
         if selected_rec is not None:
-            self._populate_workspace_for_device(selected_rec, commands)
+            self._populate_workspace_for_device(selected_rec)
 
     def _create_sidebar_device_card(
         self,
@@ -490,7 +512,6 @@ class MainDashboardWindow:
 
         card.bind("<Button-1>", _select_this)
 
-        # Miniatura de smartphone à esquerda (igual à imagem de referência)
         phone_img = self._get_icon(f"phone_{rec.get('variant', 'purple')}", size=(56, 102))
         img_lbl = ctk.CTkLabel(card, text="", image=phone_img)
         img_lbl.grid(row=0, column=0, rowspan=3, padx=(16, 14), pady=16)
@@ -553,7 +574,7 @@ class MainDashboardWindow:
         status_lbl.grid(row=1, column=1, sticky="w", padx=(0, 12), pady=(0, 6))
         status_lbl.bind("<Button-1>", _select_this)
 
-        # Linha 2: Botão Pílula "⟳ Conectar" (ou "Selecionado / Desconectar") igual à imagem
+        # Linha 2: Botão Pílula "⟳ Conectar" (ou "Desconectar Wi-Fi" / "Ativar Wi-Fi (TCP/IP)")
         btn_row = ctk.CTkFrame(card, fg_color="transparent")
         btn_row.grid(row=2, column=1, sticky="w", padx=(0, 12), pady=(2, 16))
 
@@ -603,18 +624,14 @@ class MainDashboardWindow:
                 )
                 tcpip_btn.grid(row=0, column=0, sticky="w")
 
-    def _populate_workspace_for_device(
-        self,
-        rec: dict[str, Any],
-        commands: list[dict[str, Any]],
-    ) -> None:
-        """Constrói o cabeçalho de detalhes do aparelho selecionado + grade 2x3 de cards clicáveis (estilo Smart Connect)."""
+    def _populate_workspace_for_device(self, rec: dict[str, Any]) -> None:
+        """Constrói o cabeçalho do aparelho selecionado + o painel contextual correspondente à pílula ativa."""
         online_devs: list[AdbDevice] = rec["online_devices"]
         authorized_devs = [d for d in online_devs if d.is_authorized]
         is_online = len(authorized_devs) > 0
         active_dev = self._get_active_device_for_record(rec)
 
-        # Banner superior do aparelho selecionado
+        # 3.1. Cabeçalho do Aparelho Selecionado (Topo da Área Central)
         banner = ctk.CTkFrame(
             self.workspace_scroll,
             fg_color=BG_CARD,
@@ -724,117 +741,630 @@ class MainDashboardWindow:
                     command=lambda d=wifi_dev: self._on_disconnect_wifi_device(d),
                 ).grid(row=0, column=col_idx, padx=5)
 
-        # Grade 2 colunas de Cards de Comandos (exatamente no estilo dos 4 grandes cards da imagem 2/3)
-        icon_map = {
-            "mirror_screen": ("screen", "Espelhamento fluido da tela do Android em janela dedicada via scrcpy."),
-            "webcam_back_no_audio": ("camera", "Transmite a câmera principal (traseira) em Full HD 1920x1080 sem áudio."),
-            "webcam_front_no_audio": ("camera", "Transmite a câmera frontal em Full HD 1920x1080 sem áudio para OBS Studio."),
-            "webcam_back_mic": ("mic", "Inicia stream sincronizado de microfone + câmera traseira 1080p (H.265)."),
-            "webcam_front_mic": ("mic", "Inicia stream sincronizado de microfone + câmera frontal 1080p (H.265)."),
-            "usb_internet": ("usb", "Compartilha a conexão de internet do PC com o Android via gnirehtet."),
+        # Renderiza o Painel Contextual selecionado pelas Pílulas Superiores
+        mode = self._selected_context_mode
+        if mode == "mirror_screen":
+            self._render_contextual_mirror_panel(rec, authorized_devs)
+        elif mode == "webcam_back":
+            self._render_contextual_webcam_panel(rec, authorized_devs, facing="back")
+        elif mode == "webcam_front":
+            self._render_contextual_webcam_panel(rec, authorized_devs, facing="front")
+        elif mode == "usb_internet":
+            self._render_contextual_usb_internet_panel(rec, authorized_devs)
+
+    # -------------------------------------------------------------------------
+    # 3.2. Modo 1: Espelhar Tela
+    # -------------------------------------------------------------------------
+    def _render_contextual_mirror_panel(
+        self,
+        rec: dict[str, Any],
+        authorized_devs: list[AdbDevice],
+    ) -> None:
+        dev_key = rec["key"]
+        is_online = len(authorized_devs) > 0
+        settings = self.config_manager.get_device_mirror_settings(dev_key)
+
+        # Coluna Esquerda — Controle de Espelhamento
+        left_card = ctk.CTkFrame(
+            self.workspace_scroll,
+            fg_color=BG_CARD,
+            corner_radius=18,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
+        )
+        left_card.grid(row=1, column=0, sticky="nsew", padx=(6, 7), pady=6)
+        left_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            left_card,
+            text="  Espelhamento de Tela (scrcpy)",
+            image=self._get_icon("screen", (24, 24)),
+            compound="left",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w", padx=22, pady=(20, 6))
+
+        ctk.CTkLabel(
+            left_card,
+            text="Controle e visualize a tela do celular em baixa latência. As opções marcadas abaixo ficam salvas automaticamente para este aparelho:",
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_MUTED,
+            anchor="w",
+            wraplength=420,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", padx=22, pady=(0, 16))
+
+        var_turn_off = ctk.BooleanVar(value=bool(settings.get("turn_screen_off", False)))
+        var_keep_active = ctk.BooleanVar(value=bool(settings.get("keep_active", False)))
+        var_no_audio = ctk.BooleanVar(value=bool(settings.get("no_audio", False)))
+
+        preview_lbl = ctk.CTkLabel(
+            left_card,
+            text="",
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color="#93C5FD",
+            fg_color=BG_MAIN,
+            corner_radius=8,
+            anchor="w",
+            justify="left",
+            padx=12,
+            pady=8,
+        )
+
+        def _on_mirror_opt_changed() -> None:
+            self.config_manager.update_device_mirror_settings(
+                dev_key,
+                {
+                    "turn_screen_off": bool(var_turn_off.get()),
+                    "keep_active": bool(var_keep_active.get()),
+                    "no_audio": bool(var_no_audio.get()),
+                },
+            )
+            spec = self.config_manager.build_mirror_command_spec(dev_key)
+            preview_lbl.configure(text=f"Comando: {spec['flags_preview']}")
+
+        chk_turn_off = ctk.CTkCheckBox(
+            left_card,
+            text="Iniciar com a tela do celular apagada (--turn-screen-off / -S)",
+            variable=var_turn_off,
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_PRIMARY,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            command=_on_mirror_opt_changed,
+        )
+        chk_turn_off.grid(row=2, column=0, sticky="w", padx=22, pady=(4, 10))
+
+        chk_keep_active = ctk.CTkCheckBox(
+            left_card,
+            text="Manter celular ativo / não suspender (--keep-active)",
+            variable=var_keep_active,
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_PRIMARY,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            command=_on_mirror_opt_changed,
+        )
+        chk_keep_active.grid(row=3, column=0, sticky="w", padx=22, pady=(4, 10))
+
+        chk_no_audio = ctk.CTkCheckBox(
+            left_card,
+            text="Sem áudio do dispositivo (--no-audio)",
+            variable=var_no_audio,
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_PRIMARY,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            command=_on_mirror_opt_changed,
+        )
+        chk_no_audio.grid(row=4, column=0, sticky="w", padx=22, pady=(4, 16))
+
+        preview_lbl.grid(row=5, column=0, sticky="ew", padx=22, pady=(0, 18))
+        _on_mirror_opt_changed()
+
+        def _start_mirror() -> None:
+            spec = self.config_manager.build_mirror_command_spec(dev_key)
+            if is_online:
+                self._execute_device_command(spec, authorized_devs[0])
+            else:
+                ep = rec.get("last_wifi_endpoint") or self.config_manager.get_last_wifi_endpoint()
+                self._connect_and_optionally_run(rec, ep, spec)
+
+        btn_text = "▶ Iniciar Espelhar Tela" if is_online else "⟳ Conectar e Iniciar Espelhar Tela"
+        ctk.CTkButton(
+            left_card,
+            text=btn_text,
+            image=self._get_icon("play", (16, 16)),
+            compound="left",
+            height=44,
+            corner_radius=14,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=_start_mirror,
+        ).grid(row=6, column=0, sticky="ew", padx=22, pady=(0, 22))
+
+        # Coluna Direita — Mini Bloco de Atalhos Rápidos (MOD = Alt Esquerdo ou Win)
+        shortcuts = [
+            ("Alt + O", "Apagar tela do celular (continua espelhando)"),
+            ("Alt + Shift + O", "Acender tela do celular"),
+            ("Alt + R", "Girar orientação da tela do celular"),
+            ("Alt + F ou F11", "Alternar tela cheia"),
+            ("Alt + H / B / S", "Início (Home) / Voltar (Back) / Apps Recentes"),
+            ("Alt + N", "Abrir painel de notificações"),
+            ("Alt + P", "Botão Power (ligar/desligar)"),
+        ]
+        self._render_shortcuts_card(
+            row=1,
+            column=1,
+            title="Atalhos Rápidos do Espelhamento",
+            subtitle="Tecla MOD padrão = Alt Esquerdo (ou Win)",
+            shortcuts=shortcuts,
+        )
+
+    # -------------------------------------------------------------------------
+    # 3.3. Modo 2 & 3: Webcam Traseira e Webcam Frontal (Configurador OBS)
+    # -------------------------------------------------------------------------
+    def _render_contextual_webcam_panel(
+        self,
+        rec: dict[str, Any],
+        authorized_devs: list[AdbDevice],
+        facing: str = "back",
+    ) -> None:
+        dev_key = rec["key"]
+        is_online = len(authorized_devs) > 0
+        is_back = facing == "back"
+        facing_label = "Traseira" if is_back else "Frontal"
+        settings = self.config_manager.get_device_webcam_settings(dev_key)
+
+        # Coluna Esquerda — Parâmetros da Câmera (Persistentes por Aparelho)
+        left_card = ctk.CTkFrame(
+            self.workspace_scroll,
+            fg_color=BG_CARD,
+            corner_radius=18,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
+        )
+        left_card.grid(row=1, column=0, sticky="nsew", padx=(6, 7), pady=6)
+        left_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            left_card,
+            text=f"  Configurador de Webcam {facing_label} (OBS Studio)",
+            image=self._get_icon("camera", (24, 24)),
+            compound="left",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w", padx=22, pady=(18, 4))
+
+        ctk.CTkLabel(
+            left_card,
+            text=f"Personalize a câmera {facing_label.lower()} de {rec['friendly_name']}. Todas as escolhas são salvas automaticamente em devices.json:",
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_MUTED,
+            anchor="w",
+            wraplength=430,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", padx=22, pady=(0, 12))
+
+        # Grid de seletores segmentados (FPS, Resolução, Orientação)
+        selectors_frame = ctk.CTkFrame(left_card, fg_color="transparent")
+        selectors_frame.grid(row=2, column=0, sticky="ew", padx=22, pady=(0, 8))
+        selectors_frame.grid_columnconfigure(1, weight=1)
+
+        # 1. Taxa de Quadros (FPS)
+        ctk.CTkLabel(
+            selectors_frame,
+            text="Taxa de Quadros (FPS):",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w", padx=(0, 14), pady=7)
+
+        fps_seg = ctk.CTkSegmentedButton(
+            selectors_frame,
+            values=["29.97", "30", "60"],
+            height=32,
+            selected_color=ACCENT_BLUE,
+            selected_hover_color=ACCENT_BLUE_HOVER,
+            unselected_color=BG_PILL,
+            unselected_hover_color=BG_PILL_HOVER,
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        fps_seg.set(str(settings.get("fps", "30")))
+        fps_seg.grid(row=0, column=1, sticky="ew", pady=7)
+
+        # 2. Resolução
+        ctk.CTkLabel(
+            selectors_frame,
+            text="Resolução da Câmera:",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=1, column=0, sticky="w", padx=(0, 14), pady=7)
+
+        res_seg = ctk.CTkSegmentedButton(
+            selectors_frame,
+            values=["720p", "1080p"],
+            height=32,
+            selected_color=ACCENT_BLUE,
+            selected_hover_color=ACCENT_BLUE_HOVER,
+            unselected_color=BG_PILL,
+            unselected_hover_color=BG_PILL_HOVER,
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        res_seg.set(str(settings.get("resolution", "720p")))
+        res_seg.grid(row=1, column=1, sticky="ew", pady=7)
+
+        # 3. Modo de Enquadramento / Orientação
+        ctk.CTkLabel(
+            selectors_frame,
+            text="Enquadramento:",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=2, column=0, sticky="w", padx=(0, 14), pady=7)
+
+        orient_label_map = {
+            "horizontal": "Horizontal (Paisagem)",
+            "portrait": "Retrato (Vertical)",
         }
+        orient_value_map = {v: k for k, v in orient_label_map.items()}
+        orient_seg = ctk.CTkSegmentedButton(
+            selectors_frame,
+            values=["Horizontal (Paisagem)", "Retrato (Vertical)"],
+            height=32,
+            selected_color=ACCENT_BLUE,
+            selected_hover_color=ACCENT_BLUE_HOVER,
+            unselected_color=BG_PILL,
+            unselected_hover_color=BG_PILL_HOVER,
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        saved_orient_key = str(settings.get("orientation_mode", "horizontal")).lower()
+        orient_seg.set(orient_label_map.get(saved_orient_key, "Horizontal (Paisagem)"))
+        orient_seg.grid(row=2, column=1, sticky="ew", pady=7)
 
-        for idx, cmd_spec in enumerate(commands):
-            cmd_id = str(cmd_spec.get("id", f"cmd_{idx}"))
-            cmd_name = str(cmd_spec.get("name", cmd_id))
-            icon_name, default_desc = icon_map.get(
-                cmd_id,
-                ("terminal", f"Executa o comando personalizado '{cmd_name}' no dispositivo selecionado."),
+        # Checkboxes: Espelhamento Inicial (Default True), Microfone (Default False) e Flash (apenas Traseira)
+        var_mirrored = ctk.BooleanVar(value=bool(settings.get("mirrored", True)))
+        var_mic = ctk.BooleanVar(value=bool(settings.get("mic_enabled", False)))
+        var_torch = ctk.BooleanVar(value=bool(settings.get("torch_enabled", False)))
+
+        preview_lbl = ctk.CTkLabel(
+            left_card,
+            text="",
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color="#93C5FD",
+            fg_color=BG_MAIN,
+            corner_radius=8,
+            anchor="w",
+            justify="left",
+            wraplength=425,
+            padx=12,
+            pady=8,
+        )
+
+        def _persist_webcam_changes(_: Any = None) -> None:
+            chosen_orient = orient_value_map.get(orient_seg.get(), "horizontal")
+            self.config_manager.update_device_webcam_settings(
+                dev_key,
+                {
+                    "fps": fps_seg.get(),
+                    "resolution": res_seg.get(),
+                    "orientation_mode": chosen_orient,
+                    "mirrored": bool(var_mirrored.get()),
+                    "mic_enabled": bool(var_mic.get()),
+                    "torch_enabled": bool(var_torch.get()),
+                },
             )
+            spec = self.config_manager.build_webcam_command_spec(dev_key, facing=facing)
+            preview_lbl.configure(text=spec["flags_preview"])
 
-            grid_row = 1 + (idx // 2)
-            grid_col = idx % 2
+        fps_seg.configure(command=_persist_webcam_changes)
+        res_seg.configure(command=_persist_webcam_changes)
+        orient_seg.configure(command=_persist_webcam_changes)
 
-            tile = ctk.CTkFrame(
-                self.workspace_scroll,
-                fg_color=BG_CARD,
-                corner_radius=18,
-                border_width=1,
-                border_color=BORDER_SUBTLE,
-                height=190,
-            )
-            tile.grid(row=grid_row, column=grid_col, sticky="nsew", padx=7, pady=7)
-            tile.grid_columnconfigure(0, weight=1)
-            tile.grid_rowconfigure(1, weight=1)
+        chk_mirrored = ctk.CTkCheckBox(
+            left_card,
+            text="Iniciar com câmera espelhada (Default)",
+            variable=var_mirrored,
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            command=_persist_webcam_changes,
+        )
+        chk_mirrored.grid(row=3, column=0, sticky="w", padx=22, pady=(6, 8))
 
-            # Topo do Card: Ícone + Nome da Funcionalidade
-            top_row = ctk.CTkFrame(tile, fg_color="transparent")
-            top_row.grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 6))
-            ctk.CTkLabel(
-                top_row,
-                text=f"  {cmd_name}",
-                image=self._get_icon(icon_name, (22, 22)),
-                compound="left",
-                font=ctk.CTkFont(size=15, weight="bold"),
+        chk_mic = ctk.CTkCheckBox(
+            left_card,
+            text="Ativar microfone do celular (--audio-source=mic)",
+            variable=var_mic,
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_PRIMARY,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            command=_persist_webcam_changes,
+        )
+        chk_mic.grid(row=4, column=0, sticky="w", padx=22, pady=(2, 8))
+
+        next_row = 5
+        if is_back:
+            chk_torch = ctk.CTkCheckBox(
+                left_card,
+                text="Iniciar com flash/lanterna ligado (--camera-torch)",
+                variable=var_torch,
+                font=ctk.CTkFont(size=13),
                 text_color=TEXT_PRIMARY,
+                fg_color=ACCENT_BLUE,
+                hover_color=ACCENT_BLUE_HOVER,
+                command=_persist_webcam_changes,
+            )
+            chk_torch.grid(row=next_row, column=0, sticky="w", padx=22, pady=(2, 10))
+            next_row += 1
+
+        preview_lbl.grid(row=next_row, column=0, sticky="ew", padx=22, pady=(4, 14))
+        next_row += 1
+        _persist_webcam_changes()
+
+        def _start_webcam() -> None:
+            spec = self.config_manager.build_webcam_command_spec(dev_key, facing=facing)
+            if is_online:
+                self._execute_device_command(spec, authorized_devs[0])
+            else:
+                ep = rec.get("last_wifi_endpoint") or self.config_manager.get_last_wifi_endpoint()
+                self._connect_and_optionally_run(rec, ep, spec)
+
+        btn_label = (
+            f"▶ Iniciar Webcam {facing_label}"
+            if is_online
+            else f"⟳ Conectar e Iniciar Webcam {facing_label}"
+        )
+        ctk.CTkButton(
+            left_card,
+            text=btn_label,
+            image=self._get_icon("play", (16, 16)),
+            compound="left",
+            height=44,
+            corner_radius=14,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=_start_webcam,
+        ).grid(row=next_row, column=0, sticky="ew", padx=22, pady=(0, 20))
+
+        # Coluna Direita — Mini Bloco de Atalhos ao Vivo da Câmera (MOD = Alt Esquerdo ou Win)
+        cam_shortcuts = [
+            ("Alt + Shift + ← / →", "Espelhar / inverter imagem horizontalmente"),
+            ("Alt + Shift + ↑ / ↓", "Espelhar / inverter imagem verticalmente"),
+            ("Alt + ← / →", "Rotacionar câmera 90° (esquerda / direita)"),
+            ("Alt + ↑ / ↓", "Zoom in / Zoom out da câmera"),
+            ("Alt + T", "Ligar flash / lanterna (câmera traseira)"),
+            ("Alt + Shift + T", "Desligar flash / lanterna"),
+            ("Alt + W ou Duplo Clique", "Ajustar janela removendo bordas pretas"),
+        ]
+        self._render_shortcuts_card(
+            row=1,
+            column=1,
+            title="Atalhos ao Vivo da Câmera",
+            subtitle="Use com a janela da Webcam focada (MOD = Alt Esq)",
+            shortcuts=cam_shortcuts,
+        )
+
+    # -------------------------------------------------------------------------
+    # 3.4. Modo 4: Internet USB (gnirehtet)
+    # -------------------------------------------------------------------------
+    def _render_contextual_usb_internet_panel(
+        self,
+        rec: dict[str, Any],
+        authorized_devs: list[AdbDevice],
+    ) -> None:
+        is_online = len(authorized_devs) > 0
+        active_dev = self._get_active_device_for_record(rec)
+        gnirehtet_active = self.command_runner.is_gnirehtet_running()
+
+        # Coluna Esquerda — Painel Principal de Ligar e Desligar Internet USB
+        left_card = ctk.CTkFrame(
+            self.workspace_scroll,
+            fg_color=BG_CARD,
+            corner_radius=18,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
+        )
+        left_card.grid(row=1, column=0, sticky="nsew", padx=(6, 7), pady=6)
+        left_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            left_card,
+            text="  Compartilhamento de Internet USB (gnirehtet)",
+            image=self._get_icon("usb", (24, 24)),
+            compound="left",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w", padx=22, pady=(20, 6))
+
+        ctk.CTkLabel(
+            left_card,
+            text=(
+                "Compartilha a conexão de rede do PC com o Android via túnel reverso USB (gnirehtet). "
+                "Para evitar notificações e consumo de banda durante gravações como webcam no OBS, "
+                "você pode desligar completamente o túnel abaixo."
+            ),
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_MUTED,
+            anchor="w",
+            wraplength=430,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", padx=22, pady=(0, 16))
+
+        status_box = ctk.CTkFrame(
+            left_card,
+            fg_color=BG_MAIN,
+            corner_radius=12,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
+        )
+        status_box.grid(row=2, column=0, sticky="ew", padx=22, pady=(0, 18))
+        status_box.grid_columnconfigure(0, weight=1)
+
+        status_lbl = ctk.CTkLabel(
+            status_box,
+            text=(
+                "● Status do gnirehtet.exe: ATIVO (Compartilhando rede do PC)"
+                if gnirehtet_active
+                else "○ Status do gnirehtet.exe: DESLIGADO"
+            ),
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color=STATUS_GREEN if gnirehtet_active else TEXT_MUTED,
+            anchor="w",
+        )
+        status_lbl.grid(row=0, column=0, sticky="w", padx=16, pady=14)
+
+        def _refresh_gnirehtet_badge() -> None:
+            if not status_lbl.winfo_exists():
+                return
+            running = self.command_runner.is_gnirehtet_running()
+            status_lbl.configure(
+                text=(
+                    "● Status do gnirehtet.exe: ATIVO (Compartilhando rede do PC)"
+                    if running
+                    else "○ Status do gnirehtet.exe: DESLIGADO"
+                ),
+                text_color=STATUS_GREEN if running else TEXT_MUTED,
+            )
+
+        def _on_start_usb_internet() -> None:
+            if is_online:
+                target = authorized_devs[0]
+                self.log_store.append(
+                    f"[Internet USB] Iniciando gnirehtet para {target.display_name} ({target.serial})..."
+                )
+                self.command_runner.start_usb_internet(target)
+                self.root.after(900, _refresh_gnirehtet_badge)
+            else:
+                ep = rec.get("last_wifi_endpoint") or self.config_manager.get_last_wifi_endpoint()
+                spec = {
+                    "id": "usb_internet",
+                    "name": "Internet USB",
+                    "type": "gnirehtet",
+                    "kill_existing": "gnirehtet.exe",
+                    "command": '"{gnirehtet}" run {serial}',
+                }
+                self._connect_and_optionally_run(rec, ep, spec)
+                self.root.after(1500, _refresh_gnirehtet_badge)
+
+        def _on_stop_usb_internet() -> None:
+            target = authorized_devs[0] if is_online else active_dev
+            self.command_runner.stop_usb_internet(target)
+            self.root.after(700, _refresh_gnirehtet_badge)
+
+        # Apenas os 2 Botões Principais solicitados na especificação
+        ctk.CTkButton(
+            left_card,
+            text="▶ Ligar Internet USB",
+            image=self._get_icon("play", (16, 16)),
+            compound="left",
+            height=44,
+            corner_radius=14,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=_on_start_usb_internet,
+        ).grid(row=3, column=0, sticky="ew", padx=22, pady=(0, 12))
+
+        ctk.CTkButton(
+            left_card,
+            text="■ Desligar Internet USB",
+            image=self._get_icon("power", (16, 16)),
+            compound="left",
+            height=44,
+            corner_radius=14,
+            fg_color=DANGER_RED,
+            hover_color=DANGER_RED_HOVER,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=_on_stop_usb_internet,
+        ).grid(row=4, column=0, sticky="ew", padx=22, pady=(0, 22))
+
+        # Coluna Direita — Resumo Técnico das Operações Executadas
+        info_items = [
+            ("▶ Ligar", "Encerra instâncias antigas e executa gnirehtet run <serial>"),
+            ("■ Desligar (PC)", "Finaliza o processo gnirehtet.exe no Windows (taskkill)"),
+            ("■ Desligar (Android)", "Envia intent com.genymobile.gnirehtet.STOP para fechar a VPN"),
+            ("Modo Gravação OBS", "Use 'Desligar Internet USB' para deixar o celular 100% offline"),
+        ]
+        self._render_shortcuts_card(
+            row=1,
+            column=1,
+            title="Como funciona o Controle USB",
+            subtitle="Gerenciamento limpo do túnel reverso gnirehtet",
+            shortcuts=info_items,
+        )
+
+    def _render_shortcuts_card(
+        self,
+        row: int,
+        column: int,
+        title: str,
+        subtitle: str,
+        shortcuts: list[tuple[str, str]],
+    ) -> None:
+        """Renderiza o card lateral de atalhos rápidos do `scrcpy` ou notas de operação."""
+        right_card = ctk.CTkFrame(
+            self.workspace_scroll,
+            fg_color=BG_CARD,
+            corner_radius=18,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
+        )
+        right_card.grid(row=row, column=column, sticky="nsew", padx=(7, 6), pady=6)
+        right_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            right_card,
+            text=title,
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w", padx=18, pady=(18, 2))
+
+        ctk.CTkLabel(
+            right_card,
+            text=subtitle,
+            font=ctk.CTkFont(size=11),
+            text_color=TEXT_MUTED,
+            anchor="w",
+        ).grid(row=1, column=0, sticky="w", padx=18, pady=(0, 12))
+
+        list_frame = ctk.CTkFrame(right_card, fg_color="transparent")
+        list_frame.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 16))
+        list_frame.grid_columnconfigure(1, weight=1)
+
+        for idx, (key_combo, desc) in enumerate(shortcuts):
+            badge = ctk.CTkLabel(
+                list_frame,
+                text=key_combo,
+                font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
+                text_color="#E2E8F0",
+                fg_color=BG_MAIN,
+                corner_radius=8,
+                padx=10,
+                pady=5,
                 anchor="w",
-            ).grid(row=0, column=0, sticky="w")
+            )
+            badge.grid(row=idx, column=0, sticky="w", padx=(2, 10), pady=4)
 
-            # Centro do Card: Ícone grande ilustrativo + Status/Descrição (igual ao visual da imagem 2)
-            center_box = ctk.CTkFrame(tile, fg_color="transparent")
-            center_box.grid(row=1, column=0, sticky="nsew", padx=18, pady=4)
-            center_box.grid_columnconfigure(0, weight=1)
-
-            big_icon = self._get_icon(icon_name, (42, 42))
-            ctk.CTkLabel(center_box, text="", image=big_icon).grid(row=0, column=0, pady=(2, 4))
-
-            if is_online:
-                headline = f"Pronto para iniciar em {rec['friendly_name']}"
-                subline = default_desc
-                head_color = TEXT_PRIMARY
-            else:
-                headline = "Seu dispositivo está off-line"
-                subline = f"Reconecte-se ({last_ep}) para usar {cmd_name}."
-                head_color = TEXT_PRIMARY
-
-            ctk.CTkLabel(
-                center_box,
-                text=headline,
-                font=ctk.CTkFont(size=13, weight="bold"),
-                text_color=head_color,
-            ).grid(row=1, column=0)
-
-            ctk.CTkLabel(
-                center_box,
-                text=subline,
-                font=ctk.CTkFont(size=11),
+            desc_lbl = ctk.CTkLabel(
+                list_frame,
+                text=desc,
+                font=ctk.CTkFont(size=12),
                 text_color=TEXT_MUTED,
-                wraplength=320,
-                justify="center",
-            ).grid(row=2, column=0, pady=(2, 6))
-
-            # Rodapé do Card: Botão de Ação Direta
-            if is_online:
-                target_dev = authorized_devs[0]
-                action_btn = ctk.CTkButton(
-                    tile,
-                    text=f"Iniciar {cmd_name}",
-                    image=self._get_icon("play", (14, 14)),
-                    compound="left",
-                    height=34,
-                    corner_radius=12,
-                    fg_color=ACCENT_BLUE,
-                    hover_color=ACCENT_BLUE_HOVER,
-                    font=ctk.CTkFont(size=12, weight="bold"),
-                    command=lambda c=cmd_spec, d=target_dev: self._execute_device_command(c, d),
-                )
-                action_btn.grid(row=2, column=0, sticky="ew", padx=18, pady=(4, 16))
-            else:
-                ep_to_conn = rec.get("last_wifi_endpoint") or self.config_manager.get_last_wifi_endpoint()
-                reconnect_btn = ctk.CTkButton(
-                    tile,
-                    text=f"⟳ Conectar e Iniciar ({ep_to_conn or 'Wi-Fi'})",
-                    height=34,
-                    corner_radius=12,
-                    fg_color=BG_PILL,
-                    hover_color=BG_PILL_HOVER,
-                    border_width=1,
-                    border_color=BORDER_SUBTLE,
-                    text_color=CONNECT_PILL_BG,
-                    font=ctk.CTkFont(size=12, weight="bold"),
-                    command=lambda r=rec, ep=ep_to_conn, c=cmd_spec: self._connect_and_optionally_run(r, ep, c),
-                )
-                reconnect_btn.grid(row=2, column=0, sticky="ew", padx=18, pady=(4, 16))
+                anchor="w",
+                justify="left",
+                wraplength=215,
+            )
+            desc_lbl.grid(row=idx, column=1, sticky="w", pady=4)
 
     # =========================================================================
     # ABA 2: CONEXÃO WI-FI (adb connect + adb pair + Reconectar Todos)
@@ -1231,39 +1761,17 @@ class MainDashboardWindow:
         self.log_store.append("[UI] Atualizando lista de dispositivos ADB...")
         self.on_refresh_requested_cb()
 
-    def _on_quick_pill_clicked(self, action_id: str) -> None:
-        if action_id == "__new_wifi__":
+    def _on_quick_pill_clicked(self, mode_id: str) -> None:
+        """Alterna entre os modos contextuais (`mirror_screen`, `webcam_back`, `webcam_front`, `usb_internet`)
+        ou abre a aba `Conexão Wi-Fi` quando `+ Novo Wi-Fi` é clicado.
+        """
+        if mode_id == "__new_wifi__":
             self.switch_tab("wifi")
             return
 
-        records = self._collect_all_device_records()
-        selected_rec = next((r for r in records if r["key"] == self._selected_device_key), None)
-        if selected_rec is None:
-            self.log_store.append("[UI] Nenhum dispositivo selecionado.")
-            return
-
-        authorized = [d for d in selected_rec["online_devices"] if d.is_authorized]
-        if not authorized:
-            # Se há apenas 1 dispositivo conectado no total, usa ele
-            all_auth = [d for d in self._connected_devices if d.is_authorized]
-            if len(all_auth) == 1:
-                target_dev = all_auth[0]
-            else:
-                ep = selected_rec.get("last_wifi_endpoint") or self.config_manager.get_last_wifi_endpoint()
-                self.log_store.append(
-                    f"[UI] '{selected_rec['friendly_name']}' está offline. Tentando conectar via Wi-Fi ({ep})..."
-                )
-                self._on_card_connect_clicked(selected_rec, ep)
-                return
-        else:
-            target_dev = authorized[0]
-
-        commands = self.config_manager.get_commands()
-        cmd_spec = next((c for c in commands if c.get("id") == action_id), None)
-        if cmd_spec is None and commands:
-            cmd_spec = commands[0]
-        if cmd_spec is not None:
-            self._execute_device_command(cmd_spec, target_dev)
+        if mode_id in ("mirror_screen", "webcam_back", "webcam_front", "usb_internet"):
+            self._selected_context_mode = mode_id
+            self._render_devices_view(force=True)
 
     def _execute_device_command(self, cmd_spec: dict[str, Any], device: AdbDevice) -> None:
         self.log_store.append(

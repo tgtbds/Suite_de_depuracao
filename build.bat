@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableDelayedExpansion
 
 echo ============================================================================
-echo   Suite de Depuracao v1.5.0 - Build PyInstaller + Instalador Inno Setup
+echo   Suite de Depuracao v2.0.0 - Build PyInstaller + Instalador Inno Setup
 echo ============================================================================
 
 cd /d "%~dp0"
@@ -110,8 +110,8 @@ if exist "dist\SuiteDepuracao\SuiteDepuracao.exe" (
     echo ============================================================================
     echo   BUILD CONCLUIDO COM SUCESSO!
     echo   Executavel: %~dp0dist\SuiteDepuracao\SuiteDepuracao.exe
-    if exist "installer_output\Setup_SuiteDepuracao_v1.5.0.exe" (
-        echo   Instalador: %~dp0installer_output\Setup_SuiteDepuracao_v1.5.0.exe
+    if exist "installer_output\Setup_SuiteDepuracao_v2.0.0.exe" (
+        echo   Instalador: %~dp0installer_output\Setup_SuiteDepuracao_v2.0.0.exe
     )
     echo ============================================================================
     exit /b 0
