@@ -34,3 +34,7 @@ tools/gnirehtet/*.apk
 # IDEs
 .vscode/
 .idea/
+# Arquivos auxiliares de terceiros em tools/
+tools/scrcpy/*
+tools/gnirehtet/*
+tools/platform-tools/*
