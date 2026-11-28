@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "id": "mirror_screen",
+      "name": "Espelhar Tela",
+      "type": "single",
+      "command": "\"{scrcpy}\" -s {serial}"
+    },
+    {
+      "id": "webcam_back_no_audio",
+      "name": "Webcam — Traseira, sem áudio",
+      "type": "single",
+      "command": "\"{scrcpy}\" -s {serial} --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --window-title=\"Webcam {device_name} (Traseira)\""
+    },
+    {
+      "id": "webcam_front_no_audio",
+      "name": "Webcam — Frontal, sem áudio",
+      "type": "single",
+      "command": "\"{scrcpy}\" -s {serial} --video-source=camera --camera-facing=front --camera-size=1920x1080 --no-audio --window-title=\"Webcam {device_name} (Frontal)\""
+    },
+    {
+      "id": "webcam_back_mic",
+      "name": "Webcam — Traseira com microfone",
+      "type": "composite",
+      "background_command": "\"{scrcpy}\" -s {serial} --no-video --audio-source=mic",
+      "delay_seconds": 2.0,
+      "primary_command": "\"{scrcpy}\" -s {serial} --video-source=camera --camera-facing=back --camera-size=1920x1080 --video-codec=h265 --no-audio --window-title=\"Webcam {device_name} (Traseira)\"",
+      "terminate_background_on_primary_exit": true
+    },
+    {
+      "id": "webcam_front_mic",
+      "name": "Webcam — Frontal com microfone",
+      "type": "composite",
+      "background_command": "\"{scrcpy}\" -s {serial} --no-video --audio-source=mic",
+      "delay_seconds": 2.0,
+      "primary_command": "\"{scrcpy}\" -s {serial} --video-source=camera --camera-facing=front --camera-size=1920x1080 --video-codec=h265 --no-audio --window-title=\"Webcam {device_name} (Frontal)\"",
+      "terminate_background_on_primary_exit": true
+    },
+    {
+      "id": "usb_internet",
+      "name": "Internet USB",
+      "type": "gnirehtet",
+      "kill_existing": "gnirehtet.exe",
+      "command": "\"{gnirehtet}\" run {serial}"
+    }
+  ]
+}
