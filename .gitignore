@@ -1,0 +1,36 @@
+# Instruções internas de desenvolvimento do agente
+AGENT_INSTRUCTIONS.md
+REFERENCIAS_TECNICAS.md
+
+# Ambientes virtuais Python
+.venv/
+venv/
+env/
+
+# Cache e artefatos Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Builds e empacotamento
+build/
+dist/
+*.spec
+
+# Logs e estados temporários
+logs/
+*.log
+
+# Binários pesados de terceiros (mantém estrutura de pastas)
+tools/platform-tools/*.exe
+tools/platform-tools/*.dll
+tools/scrcpy/*.exe
+tools/scrcpy/*.dll
+tools/scrcpy/scrcpy-server
+tools/gnirehtet/*.exe
+tools/gnirehtet/*.apk
+
+# IDEs
+.vscode/
+.idea/
