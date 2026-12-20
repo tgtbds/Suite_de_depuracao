@@ -296,8 +296,11 @@ def ensure_all_icons() -> Path:
     """Garante a geração de `assets/icon.png`, `assets/icon.ico` (16, 32, 48, 256) e todos os ícones em `assets/icons/`."""
     assets_dir = get_assets_dir()
     icons_dir = get_icons_dir()
-    assets_dir.mkdir(parents=True, exist_ok=True)
-    icons_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        icons_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.debug("Diretório de assets não gravável (%s): %s", assets_dir, exc)
 
     logo_img = generate_app_logo(size=256)
 

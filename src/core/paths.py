@@ -1,12 +1,14 @@
-"""Resolução de caminhos e variáveis de ambiente isoladas para desenvolvimento, executável PyInstaller e %APPDATA%."""
+"""Resolução de caminhos e variáveis de ambiente isoladas para desenvolvimento, executável PyInstaller e pasta de dados do usuário (Windows/Linux)."""
 
 from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
+IS_WINDOWS: bool = sys.platform.startswith("win")
 LEGACY_PROJECT_CONFIG_DIR = Path(r"D:\Dev\Projetos\Suite de depuração\config")
 
 
@@ -43,18 +45,19 @@ def _resolve_resource(relative_path: str | Path) -> Path:
 
 
 def get_user_data_dir() -> Path:
-    """Retorna o diretório gravável de dados do usuário (%APPDATA%\\SuiteDepuracao).
-
-    - Usa %APPDATA%\\SuiteDepuracao (ou ~/AppData/Roaming/SuiteDepuracao como fallback)
-      tanto no executável instalado quanto em desenvolvimento, garantindo que alterações
-      e aparelhos salvos fiquem persistidos em %APPDATA%\\SuiteDepuracao\\ sem exigir
-      permissão de administrador em C:\\Program Files\\.
-    """
-    appdata = os.environ.get("APPDATA")
-    if appdata:
-        user_dir = Path(appdata) / "SuiteDepuracao"
+    """Retorna o diretório gravável de dados do usuário (%APPDATA%\\SuiteDepuracao no Windows ou ~/.config/SuiteDepuracao no Linux)."""
+    if IS_WINDOWS:
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            user_dir = Path(appdata) / "SuiteDepuracao"
+        else:
+            user_dir = Path.home() / "AppData" / "Roaming" / "SuiteDepuracao"
     else:
-        user_dir = Path.home() / "AppData" / "Roaming" / "SuiteDepuracao"
+        xdg_config = os.environ.get("XDG_CONFIG_HOME")
+        if xdg_config:
+            user_dir = Path(xdg_config) / "SuiteDepuracao"
+        else:
+            user_dir = Path.home() / ".config" / "SuiteDepuracao"
     user_dir.mkdir(parents=True, exist_ok=True)
     return user_dir
 
@@ -80,7 +83,7 @@ def _seed_config_file(filename: str, target_path: Path) -> None:
     target_path.parent.mkdir(parents=True, exist_ok=True)
 
     candidates: list[Path] = []
-    if LEGACY_PROJECT_CONFIG_DIR.exists():
+    if IS_WINDOWS and LEGACY_PROJECT_CONFIG_DIR.exists():
         candidates.append(LEGACY_PROJECT_CONFIG_DIR / filename)
 
     bundled_dir = get_bundled_config_dir()
@@ -169,8 +172,13 @@ def get_platform_tools_dir() -> Path:
 
 
 def get_adb_path() -> Path:
-    """Retorna o caminho absoluto para tools/platform-tools/adb.exe."""
-    return _resolve_resource(Path("tools") / "platform-tools" / "adb.exe")
+    """Retorna o caminho para o executável ADB (bundle Windows ou binário do sistema no Linux)."""
+    if IS_WINDOWS:
+        return _resolve_resource(Path("tools") / "platform-tools" / "adb.exe")
+    found = shutil.which("adb")
+    if found:
+        return Path(found)
+    return _resolve_resource(Path("tools") / "platform-tools" / "adb")
 
 
 def get_scrcpy_dir() -> Path:
@@ -179,8 +187,13 @@ def get_scrcpy_dir() -> Path:
 
 
 def get_scrcpy_path() -> Path:
-    """Retorna o caminho absoluto para tools/scrcpy/scrcpy.exe."""
-    return _resolve_resource(Path("tools") / "scrcpy" / "scrcpy.exe")
+    """Retorna o caminho para o executável scrcpy (bundle Windows ou binário do sistema no Linux)."""
+    if IS_WINDOWS:
+        return _resolve_resource(Path("tools") / "scrcpy" / "scrcpy.exe")
+    found = shutil.which("scrcpy")
+    if found:
+        return Path(found)
+    return _resolve_resource(Path("tools") / "scrcpy" / "scrcpy")
 
 
 def get_gnirehtet_dir() -> Path:
@@ -189,28 +202,73 @@ def get_gnirehtet_dir() -> Path:
 
 
 def get_gnirehtet_path() -> Path:
-    """Retorna o caminho absoluto para tools/gnirehtet/gnirehtet.exe."""
-    return _resolve_resource(Path("tools") / "gnirehtet" / "gnirehtet.exe")
+    """Retorna o caminho para o executável gnirehtet (bundle Windows ou binário do sistema no Linux)."""
+    if IS_WINDOWS:
+        return _resolve_resource(Path("tools") / "gnirehtet" / "gnirehtet.exe")
+    found = shutil.which("gnirehtet")
+    if found:
+        return Path(found)
+    return _resolve_resource(Path("tools") / "gnirehtet" / "gnirehtet")
 
 
 def get_gnirehtet_apk_path() -> Path:
-    """Retorna o caminho absoluto para tools/gnirehtet/gnirehtet.apk."""
-    return _resolve_resource(Path("tools") / "gnirehtet" / "gnirehtet.apk")
+    """Retorna o caminho para gnirehtet.apk (bundle local ou caminhos padrão do Linux)."""
+    bundled = _resolve_resource(Path("tools") / "gnirehtet" / "gnirehtet.apk")
+    if bundled.exists() or IS_WINDOWS:
+        return bundled
+    candidates = (
+        get_gnirehtet_path().parent / "gnirehtet.apk",
+        Path("/usr/share/gnirehtet/gnirehtet.apk"),
+        Path("/usr/lib/gnirehtet/gnirehtet.apk"),
+    )
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return bundled
+
+
+def get_existing_cwd(preferred: Path) -> Path:
+    """Retorna um diretório de trabalho existente para subprocessos."""
+    if preferred.is_dir():
+        return preferred
+    base = get_base_dir()
+    if base.is_dir():
+        return base
+    return Path.home()
+
+
+def open_directory_in_file_manager(path: Path) -> None:
+    """Abre um diretório no gerenciador de arquivos nativo do sistema operacional."""
+    if IS_WINDOWS:
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def get_isolated_env() -> dict[str, str]:
-    """Constrói o dicionário de variáveis de ambiente isoladas para subprocessos:
-    - ADB=<diretório>\\tools\\platform-tools\\adb.exe
-    - GNIREHTET_APK=<diretório>\\tools\\gnirehtet\\gnirehtet.apk
-    - PATH=<diretório>\\tools\\platform-tools;<PATH atual>
-    """
+    """Constrói o dicionário de variáveis de ambiente para subprocessos (Windows e Linux)."""
     env = os.environ.copy()
-    adb_exe = str(get_adb_path())
-    gnirehtet_apk = str(get_gnirehtet_apk_path())
-    platform_tools_dir = str(get_platform_tools_dir())
+    if IS_WINDOWS:
+        adb_exe = str(get_adb_path())
+        gnirehtet_apk = str(get_gnirehtet_apk_path())
+        platform_tools_dir = str(get_platform_tools_dir())
 
-    env["ADB"] = adb_exe
-    env["GNIREHTET_APK"] = gnirehtet_apk
-    current_path = env.get("PATH", "")
-    env["PATH"] = f"{platform_tools_dir}{os.pathsep}{current_path}"
+        env["ADB"] = adb_exe
+        env["GNIREHTET_APK"] = gnirehtet_apk
+        current_path = env.get("PATH", "")
+        env["PATH"] = f"{platform_tools_dir}{os.pathsep}{current_path}"
+        return env
+
+    adb_path = get_adb_path()
+    if adb_path.exists():
+        env["ADB"] = str(adb_path)
+    apk_path = get_gnirehtet_apk_path()
+    if apk_path.exists():
+        env["GNIREHTET_APK"] = str(apk_path)
+    platform_tools_dir = get_platform_tools_dir()
+    if (platform_tools_dir / "adb").exists():
+        current_path = env.get("PATH", "")
+        env["PATH"] = f"{platform_tools_dir}{os.pathsep}{current_path}"
     return env

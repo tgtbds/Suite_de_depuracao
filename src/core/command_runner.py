@@ -13,8 +13,10 @@ from typing import Any, Callable
 
 from src.core.adb_manager import AdbDevice
 from src.core.paths import (
+    IS_WINDOWS,
     get_adb_path,
     get_base_dir,
+    get_existing_cwd,
     get_gnirehtet_dir,
     get_gnirehtet_path,
     get_isolated_env,
@@ -24,7 +26,12 @@ from src.core.paths import (
 
 logger = logging.getLogger("SuiteDepuracao.CommandRunner")
 
-CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if IS_WINDOWS else 0
+
+
+def _win_subprocess_kwargs() -> dict[str, Any]:
+    """Retorna kwargs exclusivos do Windows para ocultar janelas de console em subprocessos."""
+    return {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}
 
 
 @dataclass
@@ -161,13 +168,13 @@ class CommandRunner:
 
     def _determine_working_dir(self, args: list[str]) -> Path:
         if not args:
-            return get_base_dir()
+            return get_existing_cwd(get_base_dir())
         exe_lower = Path(args[0]).name.lower()
         if "scrcpy" in exe_lower:
-            return get_scrcpy_dir()
+            return get_existing_cwd(get_scrcpy_dir())
         if "gnirehtet" in exe_lower:
-            return get_gnirehtet_dir()
-        return get_base_dir()
+            return get_existing_cwd(get_gnirehtet_dir())
+        return get_existing_cwd(get_base_dir())
 
     def _spawn_process(self, command_str: str) -> subprocess.Popen[str]:
         """Inicia um processo filho com ambiente isolado e sem janela preta de console."""
@@ -184,7 +191,7 @@ class CommandRunner:
             text=True,
             encoding="utf-8",
             errors="replace",
-            creationflags=CREATE_NO_WINDOW,
+            **_win_subprocess_kwargs(),
         )
 
         # Thread daemon para drenar stdout/stderr e registrar no log da aplicação sem bloquear nem inundar a UI
@@ -227,7 +234,7 @@ class CommandRunner:
         return proc
 
     def kill_existing_process_by_name(self, image_name: str = "gnirehtet.exe") -> None:
-        """Encerra instâncias anteriores gerenciadas e chama taskkill silencioso para garantir limpeza."""
+        """Encerra instâncias anteriores gerenciadas e garante limpeza via taskkill (Windows) ou pkill (Linux)."""
         with self._lock:
             for grp in list(self._active_groups):
                 if grp.command_id == "usb_internet" or image_name.lower() in grp.command_name.lower():
@@ -235,36 +242,57 @@ class CommandRunner:
                     self._active_groups.remove(grp)
 
         try:
-            subprocess.run(
-                ["taskkill", "/F", "/IM", image_name],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=4.0,
-                creationflags=CREATE_NO_WINDOW,
-            )
+            if IS_WINDOWS:
+                subprocess.run(
+                    ["taskkill", "/F", "/IM", image_name],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=4.0,
+                    **_win_subprocess_kwargs(),
+                )
+            else:
+                proc_name = image_name[:-4] if image_name.lower().endswith(".exe") else image_name
+                subprocess.run(
+                    ["pkill", "-x", proc_name],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=4.0,
+                )
         except Exception:
             pass
 
     def is_gnirehtet_running(self) -> bool:
-        """Verifica se há uma instância gerenciada ou processo `gnirehtet.exe` ativo no Windows."""
+        """Verifica se há uma instância gerenciada ou processo `gnirehtet` ativo no sistema."""
         with self._lock:
             for grp in list(self._active_groups):
                 if grp.command_id == "usb_internet" or "gnirehtet" in grp.command_name.lower():
                     if grp.primary_process is not None and grp.primary_process.poll() is None:
                         return True
         try:
+            if IS_WINDOWS:
+                res = subprocess.run(
+                    ["tasklist", "/FI", "IMAGENAME eq gnirehtet.exe", "/NH"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=3.0,
+                    **_win_subprocess_kwargs(),
+                )
+                return "gnirehtet.exe" in (res.stdout or "").lower()
             res = subprocess.run(
-                ["tasklist", "/FI", "IMAGENAME eq gnirehtet.exe", "/NH"],
+                ["pgrep", "-x", "gnirehtet"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=3.0,
-                creationflags=CREATE_NO_WINDOW,
             )
-            return "gnirehtet.exe" in (res.stdout or "").lower()
+            return res.returncode == 0
         except Exception:
             return False
 
@@ -310,7 +338,7 @@ class CommandRunner:
                         errors="replace",
                         timeout=6.0,
                         env=get_isolated_env(),
-                        creationflags=CREATE_NO_WINDOW,
+                        **_win_subprocess_kwargs(),
                     )
                 except Exception as exc:
                     logger.debug("Aviso ao enviar intent STOP do gnirehtet: %s", exc)
@@ -355,8 +383,13 @@ class CommandRunner:
                 with self._lock:
                     if group not in self._active_groups:
                         self._active_groups.append(group)
-                proc = self._spawn_process(interpolated)
-                group.primary_process = proc
+                try:
+                    proc = self._spawn_process(interpolated)
+                    group.primary_process = proc
+                except FileNotFoundError as exc:
+                    self._emit_log(f"[Runner] ERRO: Executável não encontrado ({exc}).")
+                except Exception as exc:
+                    self._emit_log(f"[Runner] ERRO ao iniciar {cmd_name}: {exc}")
 
             threading.Thread(target=_run_gnirehtet_flow, daemon=True).start()
             return group
@@ -365,8 +398,13 @@ class CommandRunner:
         interpolated = self.interpolate(raw_cmd, device)
 
         def _run_single_flow() -> None:
-            proc = self._spawn_process(interpolated)
-            group.primary_process = proc
+            try:
+                proc = self._spawn_process(interpolated)
+                group.primary_process = proc
+            except FileNotFoundError as exc:
+                self._emit_log(f"[Runner] ERRO: Executável não encontrado ({exc}).")
+            except Exception as exc:
+                self._emit_log(f"[Runner] ERRO ao iniciar {cmd_name}: {exc}")
 
         threading.Thread(target=_run_single_flow, daemon=True).start()
         return group

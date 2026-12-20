@@ -12,6 +12,7 @@ installer_output/
 
 # Ambientes virtuais Python
 .venv/
+.venv-linux/
 venv/
 env/
 
@@ -25,6 +26,7 @@ __pycache__/
 build/
 dist/
 *.spec
+!SuiteDepuracao.spec
 *.lnk
 
 # Logs e estados temporários
@@ -47,3 +49,13 @@ tools/gnirehtet/*.apk
 tools/scrcpy/*
 tools/gnirehtet/*
 tools/platform-tools/*
+
+# >>> skill-planner managed links >>>
+.agents/skills/python-patterns
+.agents/skills/systematic-debugging
+.agents/skills/python-testing-patterns
+# <<< skill-planner managed links <<<
+
+# >>> skill-planner managed mcps >>>
+.agents/plugins/project-mcps/
+# <<< skill-planner managed mcps <<<

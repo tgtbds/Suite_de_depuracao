@@ -20,6 +20,7 @@ from src.core.adb_manager import AdbDevice, AdbManager
 from src.core.command_runner import CommandRunner
 from src.core.config_manager import ConfigManager
 from src.core.paths import (
+    IS_WINDOWS,
     ensure_user_data_seeded,
     get_adb_path,
     get_commands_config_path,
@@ -65,7 +66,7 @@ class SuiteDepuracaoApplication:
 
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
         self._quitting = False
-        self.root = ctk.CTk()
+        self.root = ctk.CTk(className="suite-depuracao")
 
         self._wifi_dialog: WifiDialog | None = None
         self._device_dialog: DeviceDialog | None = None
@@ -109,7 +110,7 @@ class SuiteDepuracaoApplication:
             format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         )
         self.log_store.append("Inicializando Suite de Depuração v2.0.0...")
-        self.log_store.append(f"Diretório de Dados (%APPDATA%): {get_user_data_dir()}")
+        self.log_store.append(f"Diretório de Dados: {get_user_data_dir()}")
         self.log_store.append(f"ADB: {get_adb_path()}")
         self.log_store.append(f"scrcpy: {get_scrcpy_path()}")
         self.log_store.append(f"gnirehtet: {get_gnirehtet_path()}")
@@ -225,10 +226,17 @@ class SuiteDepuracaoApplication:
 
 def run_self_test() -> int:
     """Executa uma verificação completa de integridade dos binários, configurações, ícones, Dashboard UI Contextual v2.0 e System Tray."""
-    for bin_path in (get_adb_path(), get_scrcpy_path(), get_gnirehtet_path()):
+    required_bins = (
+        (get_adb_path(), get_scrcpy_path(), get_gnirehtet_path())
+        if IS_WINDOWS
+        else (get_adb_path(), get_scrcpy_path())
+    )
+    for bin_path in required_bins:
         if not bin_path.exists():
             print(f"[SELF-TEST FAIL] Binário ausente: {bin_path}", file=sys.stderr)
             return 1
+    if not IS_WINDOWS and not get_gnirehtet_path().exists():
+        print(f"[SELF-TEST WARN] gnirehtet opcional não encontrado: {get_gnirehtet_path()}", file=sys.stderr)
 
     app = SuiteDepuracaoApplication(start_minimized=False)
     assert get_icon_path().exists(), "Ícone não foi gerado em assets/icon.png"

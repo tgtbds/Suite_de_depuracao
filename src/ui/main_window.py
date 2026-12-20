@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+import tkinter as tk
 from pathlib import Path
 from typing import Any, Callable
 
@@ -13,7 +14,14 @@ from PIL import Image
 from src.core.adb_manager import AdbDevice, AdbManager
 from src.core.command_runner import CommandRunner
 from src.core.config_manager import ConfigManager
-from src.core.paths import get_config_dir, get_ico_path, get_icons_dir
+from src.core.paths import (
+    IS_WINDOWS,
+    get_config_dir,
+    get_ico_path,
+    get_icon_path,
+    get_icons_dir,
+    open_directory_in_file_manager,
+)
 from src.ui.icon_generator import ensure_all_icons
 from src.ui.log_window import LogStore
 
@@ -89,12 +97,21 @@ class MainDashboardWindow:
         self.root.minsize(980, 640)
         self.root.configure(fg_color=BG_MAIN)
 
-        ico_path = get_ico_path()
-        if ico_path.exists():
-            try:
-                self.root.iconbitmap(default=str(ico_path))
-            except Exception:
-                pass
+        if IS_WINDOWS:
+            ico_path = get_ico_path()
+            if ico_path.exists():
+                try:
+                    self.root.iconbitmap(default=str(ico_path))
+                except Exception:
+                    pass
+        else:
+            png_path = get_icon_path()
+            if png_path.exists():
+                try:
+                    self._window_icon_photo = tk.PhotoImage(file=str(png_path))
+                    self.root.iconphoto(True, self._window_icon_photo)
+                except Exception:
+                    pass
 
         # Fechar no X apenas oculta para a bandeja
         self.root.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
@@ -1209,12 +1226,13 @@ class MainDashboardWindow:
         status_box.grid(row=2, column=0, sticky="ew", padx=22, pady=(0, 18))
         status_box.grid_columnconfigure(0, weight=1)
 
+        proc_label = "gnirehtet.exe" if IS_WINDOWS else "gnirehtet"
         status_lbl = ctk.CTkLabel(
             status_box,
             text=(
-                "● Status do gnirehtet.exe: ATIVO (Compartilhando rede do PC)"
+                f"● Status do {proc_label}: ATIVO (Compartilhando rede do PC)"
                 if gnirehtet_active
-                else "○ Status do gnirehtet.exe: DESLIGADO"
+                else f"○ Status do {proc_label}: DESLIGADO"
             ),
             font=ctk.CTkFont(size=13, weight="bold"),
             text_color=STATUS_GREEN if gnirehtet_active else TEXT_MUTED,
@@ -1228,9 +1246,9 @@ class MainDashboardWindow:
             running = self.command_runner.is_gnirehtet_running()
             status_lbl.configure(
                 text=(
-                    "● Status do gnirehtet.exe: ATIVO (Compartilhando rede do PC)"
+                    f"● Status do {proc_label}: ATIVO (Compartilhando rede do PC)"
                     if running
-                    else "○ Status do gnirehtet.exe: DESLIGADO"
+                    else f"○ Status do {proc_label}: DESLIGADO"
                 ),
                 text_color=STATUS_GREEN if running else TEXT_MUTED,
             )
@@ -1290,7 +1308,12 @@ class MainDashboardWindow:
         # Coluna Direita — Resumo Técnico das Operações Executadas
         info_items = [
             ("▶ Ligar", "Encerra instâncias antigas e executa gnirehtet run <serial>"),
-            ("■ Desligar (PC)", "Finaliza o processo gnirehtet.exe no Windows (taskkill)"),
+            (
+                "■ Desligar (PC)",
+                "Finaliza o processo gnirehtet.exe no Windows (taskkill)"
+                if IS_WINDOWS
+                else "Finaliza o processo gnirehtet no Linux (pkill)",
+            ),
             ("■ Desligar (Android)", "Envia intent com.genymobile.gnirehtet.STOP para fechar a VPN"),
             ("Modo Gravação OBS", "Use 'Desligar Internet USB' para deixar o celular 100% offline"),
         ]
@@ -1636,7 +1659,7 @@ class MainDashboardWindow:
 
         ctk.CTkButton(
             toolbar,
-            text="Abrir Pasta (%APPDATA%)",
+            text="Abrir Pasta (%APPDATA%)" if IS_WINDOWS else "Abrir Pasta (~/.config)",
             image=self._get_icon("folder", (18, 18)),
             compound="left",
             height=38,
@@ -1930,7 +1953,7 @@ class MainDashboardWindow:
         cfg_dir = get_config_dir()
         self.log_store.append(f"[Config] Abrindo pasta de configuração: {cfg_dir}")
         try:
-            os.startfile(str(cfg_dir))  # type: ignore[attr-defined]
+            open_directory_in_file_manager(cfg_dir)
         except Exception as exc:
             self.log_store.append(f"[Config] Erro ao abrir pasta: {exc}")
 

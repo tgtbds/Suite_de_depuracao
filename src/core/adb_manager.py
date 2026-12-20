@@ -8,11 +8,11 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from src.core.paths import get_adb_path, get_isolated_env, get_platform_tools_dir
+from src.core.paths import IS_WINDOWS, get_adb_path, get_existing_cwd, get_isolated_env, get_platform_tools_dir
 
 logger = logging.getLogger("SuiteDepuracao.ADBManager")
 
-CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if IS_WINDOWS else 0
 
 _IPV4_PORT_RE = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
 _HOST_PORT_RE = re.compile(r"^([^:\s]+):(\d{1,5})$")
@@ -168,8 +168,8 @@ class AdbManager:
                 errors="replace",
                 timeout=timeout,
                 env=get_isolated_env(),
-                cwd=str(get_platform_tools_dir()),
-                creationflags=CREATE_NO_WINDOW,
+                cwd=str(get_existing_cwd(get_platform_tools_dir())),
+                **({"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}),
             )
             if log_command:
                 out = (result.stdout or "").strip()

@@ -17,7 +17,7 @@ from pystray import MenuItem as TrayItem
 from src.core.adb_manager import AdbDevice, AdbManager
 from src.core.command_runner import CommandRunner
 from src.core.config_manager import ConfigManager
-from src.core.paths import get_config_dir, get_icon_path
+from src.core.paths import get_config_dir, get_icon_path, open_directory_in_file_manager
 from src.ui.icon_generator import ensure_all_icons
 
 logger = logging.getLogger("SuiteDepuracao.TrayApp")
@@ -382,7 +382,7 @@ class TrayApp:
         cfg_dir = get_config_dir()
         self._emit_log(f"[Config] Abrindo pasta de configuração: {cfg_dir}")
         try:
-            os.startfile(str(cfg_dir))  # type: ignore[attr-defined]
+            open_directory_in_file_manager(cfg_dir)
         except Exception as exc:
             self._emit_log(f"[Config] Erro ao abrir pasta: {exc}")
 
@@ -419,8 +419,15 @@ class TrayApp:
             menu=self.build_menu(),
         )
 
+        def _run_tray_safe() -> None:
+            try:
+                if self._icon is not None:
+                    self._icon.run()
+            except Exception as exc:
+                self._emit_log(f"[Tray] Aviso ao iniciar bandeja: {exc}")
+
         threading.Thread(target=self._monitor_loop, daemon=True, name="ADBMonitorThread").start()
-        threading.Thread(target=self._icon.run, daemon=True, name="PystrayThread").start()
+        threading.Thread(target=_run_tray_safe, daemon=True, name="PystrayThread").start()
         self._emit_log("[Tray] Suite de Depuração iniciada na Bandeja do Sistema.")
 
     def stop(self) -> None:
